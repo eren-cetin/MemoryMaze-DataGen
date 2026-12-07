@@ -1,0 +1,20 @@
+*.mp4
+*.tar
+**/__pycache__/
+
+# uv virtual environment
+/.venv/
+
+# Hydra per-job run dirs (resolved config + logs)
+/outputs/
+
+# Generated dataset output
+/webdataset/
+
+# Generated per-episode trajectory logs
+/journey_*.json
+
+/logs/
+# The repo-root data symlink. Anchored and without a trailing slash: a bare
+# 'data' would also swallow memorymaze_datagen/data/, and '/data/' misses a symlink.
+/data

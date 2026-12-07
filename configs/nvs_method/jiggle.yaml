@@ -1,0 +1,15 @@
+# Target sampling for the NVS pair's tgt leg: perturb the same route laterally with a
+# forward-looking heading + gaze yaw, so the viewpoint difference comes from the
+# (corridor-limited) lateral offset. Continuous and sensible but corridor-capped in
+# difficulty. See planning.jiggle. Select with `nvs_method=jiggle`.
+method: jiggle
+
+order: 5               # Fourier sine modes for the lateral offset; more = more heading swing
+amplitude: 0.6         # max lateral offset (cells), pushed toward the corridor limit
+clearance: 0.3         # wall margin each perturbed segment must keep (cells)
+self_int_window: 4     # forbid new self-crossings within +/- this many nodes
+# Gaze wander: a smooth +/- yaw off the direction of travel. It rotates the look
+# direction, not the position, so it adds view difficulty without pushing the camera
+# toward walls.
+yaw: 0.349             # max look-direction rotation (rad) ~= 20 deg
+yaw_order: 2           # sine modes for the smooth per-frame yaw field

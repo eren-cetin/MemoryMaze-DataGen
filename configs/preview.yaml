@@ -1,0 +1,16 @@
+# Single-episode preview entrypoint: uv run mmz-preview  (or python -m memorymaze_datagen.cli.preview)
+# Renders one journey video (RGB | depth | top-down) + a machine-readable log.
+defaults:
+  - trajectory: base
+  - render: default
+  - _self_
+
+seed: 1
+out: journey_rgb_depth_topdown.mp4
+log: journey_rgb_depth_topdown.json
+
+hydra:
+  run:
+    dir: outputs/${hydra.job.name}   # per-job dir: resolved config, log, AND artifacts
+  job:
+    chdir: true                      # run inside the job dir so the video/log land there too

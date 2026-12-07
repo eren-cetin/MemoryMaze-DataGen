@@ -1,0 +1,21 @@
+# Pose/video alignment check: render [RGB | plucker moment | plucker direction] videos
+# from converted shards. Entry: uv run mmz-verify-sample (or python -m memorymaze_datagen.cli.verify_sample)
+#   uv run mmz-verify-sample dataset_dir=/path/to/memory-maze-15x15/train num_samples=4
+
+defaults:
+  - render: default
+  - _self_
+
+dataset_dir: ???         # dir holding shard-*.tar (convert_maze_zip output); required
+out_dir: ${dataset_dir}/verify_sample
+num_samples: 4           # episodes rendered (in shard order)
+
+render:
+  video:
+    fps: 8               # slower than a journey video: these are for frame-by-frame checks
+
+hydra:
+  run:
+    dir: ${out_dir}
+  job:
+    chdir: false

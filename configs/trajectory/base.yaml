@@ -1,0 +1,40 @@
+# Trajectory hyperparameters -- the full set of rollout_episode knobs.
+# Selected as a config group: `trajectory=base` (or reasoning / retrieval).
+
+size: "15x15"          # maze size
+
+# Exact episode structure (frames): forward N | rotation K | reverse M.
+n_forward: 101         # N: forward-leg frames
+n_turn: 21             # K: rotation frames (brake to rest + smooth 180-degree spin)
+n_return: 101          # M: reverse-leg frames (retrace, then walk on)
+
+# Forward-route planner: "tour" (BFS subgoal tour + diagonal string-pull) or
+# "spline_qp" (corridor-constrained cubic B-spline QP -- the UI's Smooth QP). The
+# reverse leg retraces the walked forward positions either way.
+method: tour
+qp_margin: 0.2         # spline_qp only: corridor wall clearance (cells)
+
+# Corner / motion shaping.
+advance_radius: 0.5    # switch to next waypoint this far out; small tracks rounded curve
+turn_thresh: 1.0       # heading error (rad) above which the agent pivots in place
+smooth_clearance: 0.4  # line-of-sight wall clearance for diagonal cuts; null disables
+round_iters: 2         # junction-rounding passes so diagonal turns flow (0 = off)
+
+# Route diversity. tour_policy aims the tour at either the goal spheres or the
+# nearest cell it has not walked yet; only "coverage" tracks where the agent has
+# been, so it is the one that explores (see trajectory/retrieval.yaml).
+tour_policy: targets   # "targets" | "coverage"
+tour_temperature: 3.0  # subgoal-ordering randomness (cells); ~0 = nearest-neighbour
+tour_detour_prob: 0.35 # per-step chance to aim at a random cell instead of a near one
+waypoint_jitter: 0.3   # off-centre waypoint offset (cells) so paths weave
+
+# Low-level following.
+capture_radius: 0.25   # arrival distance (cells) for the final/home waypoint
+waypoint_budget: 30    # max steps chasing one waypoint before skipping it
+turn_sign: 1           # left/right steering convention (+1 for this env)
+unwedge: true          # reactive back-off + reorient when caught on a wall corner
+
+# How frames are rendered -- resolution, the target border, the camera and the
+# depth raycast -- lives in the `render` config group, not here.
+
+max_stuck_retries: 2   # extra re-rolls to route around a wall-jam

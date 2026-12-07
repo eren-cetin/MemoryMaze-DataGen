@@ -1,0 +1,27 @@
+# Top-down SVG figures from a built retrieval dataset: uv run mmz-render-svg
+# Reads the layout, per-cell texture and agent path from the shards (no env rollout).
+defaults:
+  - _self_
+
+dataset: ???        # shard directory (or a single train-*.tar); required
+n_samples: 4
+
+cell_px: 24         # pixel side of one maze cell
+border: true        # draw the border wall ring (only cell_texture records it)
+legs: [fwd, bwd]    # trajectory legs to overlay; [] draws the maze alone
+line_width: 0.18    # trajectory stroke width, in cell units
+floor_opacity: 0.5  # fade the floor; walls stay fully opaque
+legend: true        # key for the drawn legs, in a band under the maze
+
+# First-person PoV: every Nth frame of each drawn leg is written as a PNG and numbered
+# on the map at the spot it was taken. 0 disables it (and the frames stay in the tar).
+frame_stride: 0
+frame_px: 256       # PNG side; frames are 64px and upscale nearest-neighbour
+
+hydra:
+  run:
+    # Timestamped: sample keys are shard-relative, so two datasets both yield a
+    # topdown_train-000000-000000.svg and a fixed dir would silently overwrite.
+    dir: outputs/${hydra.job.name}/${now:%Y-%m-%d_%H-%M-%S}
+  job:
+    chdir: true   # run inside the job dir so the figures land there too

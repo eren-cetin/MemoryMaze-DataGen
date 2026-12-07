@@ -1,0 +1,45 @@
+# Convert the released Memory Maze .npz-in-.zip dataset to sharded WebDataset.
+# Entry: uv run mmz-convert-zip  (or python -m memorymaze_datagen.cli.convert_maze_zip)
+# Examples:
+#   uv run mmz-convert-zip inputs='[data/eval.zip]' output_dir=out/eval jobs=16
+#   uv run mmz-convert-zip inputs='[data/train-part0.zip,data/train-part1.zip]' \
+#       output_dir=out/train jobs=64
+#   uv run mmz-convert-zip inputs='[data/eval.zip]' output_dir=out/eval include_depth=true
+
+defaults:
+  - render: default
+  - _self_
+
+inputs: ???              # list of input .zip archives (one .npz per episode); required
+output_dir: ???          # output dataset dir (shard-%06d.tar + dataset.json); required
+
+samples_per_shard: 32    # episodes per shard-%06d.tar
+
+# Parallel + resumable (same engine as the builders). Rerun the same command to continue:
+# present shards are skipped. num_workers/worker_id statically partition shards for a SLURM
+# array (worker k owns shards where s % num_workers == k); worker 0 writes dataset.json.
+jobs: 1            # worker processes in the in-process pool (set to the CPU count)
+num_workers: 1     # total workers across a SLURM array; 1 = this process owns all shards
+worker_id: 0       # this worker's index in [0, num_workers)
+overwrite: false   # rebuild shards even if their .tar already exists
+verify: false      # on resume, re-open each present shard and check its sample count
+
+# gzip each shard. Lossless: about 5x smaller on disk, ~4x the CPU on read.
+compress: false
+
+# Optional per-frame ground-truth z-depth, raycast from maze_layout + agent pose via
+# render.depth.compute_zdepth_maps and stored as depth.npy (float16, cells, inf = sky).
+# The raycast uses torch and is GPU-accelerated -- on a CPU-only node it is very slow.
+# With jobs>1 on one GPU each worker holds a ~1 GiB CUDA context, so keep jobs small
+# (~8) when include_depth=true on a single 24 GiB GPU.
+include_depth: false
+# The camera and raycast knobs live in the `render` group. The blanked border ring
+# is derived from each episode's own frame size, so a source rendered at 128 or 256
+# is masked correctly without hand-maintaining the width. Pass `render=noborder`
+# for a source whose frames carry no target ring.
+
+hydra:
+  run:
+    dir: ${output_dir}   # .hydra config + log land in the dataset dir (like the builders)
+  job:
+    chdir: false         # keep cwd at the project root so relative inputs resolve there

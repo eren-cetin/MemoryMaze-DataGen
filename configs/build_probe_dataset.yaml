@@ -1,0 +1,47 @@
+# Pose-probe dataset builder: uv run python -m memorymaze_datagen.cli.build_probe_dataset
+# Matches the clean 401x64x64 retrieval set's build settings (trajectory/render/seed) so the
+# forward legs are byte-identical; only the return leg is replaced by teleport-rendered probes.
+defaults:
+  - trajectory: retrieval
+  - render: noborder
+  - _self_
+
+trajectory:
+  n_forward: 401
+  n_turn: 21     # the inner rollout still walks the full there-and-back (byte-stable per seed)
+  n_return: 401
+
+render:
+  show_targets: false
+  visibility:
+    enabled: true
+
+probe:
+  kind: heading        # heading | lattice | rotation (see rollout/probe_views.py)
+  stride: 8            # heading: probe every stride-th forward frame
+  headings_deg: [0, 90, 180]
+  n_rot: 32            # rotation: fan steps per position
+  rot_positions: 6     # rotation: forward frames to fan at
+  step: 0.08           # lead-in walking speed before each probe pose (cells/frame)
+  repeat: 4            # frames rendered per probe pose
+  fidelity_n: 8        # forward poses re-rendered for the teleport-vs-walked check (0 = skip)
+
+include_depth: true
+n_samples: 16
+samples_per_shard: 16
+base_seed: 1000        # = the retrieval 401x64x64 set -> same mazes and forward legs
+
+jobs: 1
+num_workers: 1
+worker_id: 0
+overwrite: false
+verify: false
+compress: true
+
+local_dir: outputs/data/probe
+
+hydra:
+  run:
+    dir: ${local_dir}
+  job:
+    chdir: false

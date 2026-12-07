@@ -1,0 +1,38 @@
+# Re-render a converted Memory Maze WebDataset without the target border or spheres.
+# Entry: uv run mmz-rerender  (the module docstring covers what is/is not reproduced)
+
+# Example:
+#   uv run mmz-rerender input_dir=data/memory-maze-15x15/eval output_dir=out/eval_clean
+
+defaults:
+  - render: noborder     # show_borders: false; show_targets is already false by default
+  - _self_
+
+input_dir: ???           # converted dataset dir (shard-*.tar + dataset.json); required
+output_dir: ???          # output dataset dir; required
+
+n_samples: null          # null = every episode in the source sidecar; set it for a pilot
+
+# Episodes per OUTPUT shard. The input's own stride is measured from its first shard, so
+# matching it (32) keeps one input tar read per output shard.
+samples_per_shard: 32
+
+size: "15x15"            # maze size the episodes were generated at
+n_targets: 6             # goal cells the arena must place; too few and the task retries forever
+
+# gzip each shard. Lossless: 20.5 MB -> 3.8 MB per episode, ~4x the CPU on read.
+compress: true
+
+# Parallel + resumable: rerun to continue (present shards are skipped); num_workers and
+# worker_id partition shards for a SLURM array. Each episode builds its own MuJoCo env.
+jobs: 1
+num_workers: 1
+worker_id: 0
+overwrite: false
+verify: false
+
+hydra:
+  run:
+    dir: ${output_dir}   # .hydra config + log land in the dataset dir (like the builders)
+  job:
+    chdir: false         # keep cwd at the project root so relative paths resolve there

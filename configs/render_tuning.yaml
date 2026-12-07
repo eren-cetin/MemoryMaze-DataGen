@@ -1,0 +1,20 @@
+# Hyperparameter-tuning render: uv run mmz-render-tuning
+# Renders one comparable journey video for a single trajectory config.
+# Sweep with hydra multirun, e.g.:
+#   uv run mmz-render-tuning -m trajectory.turn_thresh=0.8,1.2,1.6
+defaults:
+  - trajectory: base
+  - render: default
+  - _self_
+
+seed: 1000
+out: tuning/tune.mp4
+
+hydra:
+  run:
+    dir: outputs/${hydra.job.name}   # per-job dir: resolved config, log, AND artifacts
+  sweep:
+    dir: outputs/${hydra.job.name}
+    subdir: ${hydra.job.num}
+  job:
+    chdir: true                      # run inside the job dir so the video lands there too

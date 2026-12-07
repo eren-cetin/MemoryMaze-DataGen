@@ -1,0 +1,6 @@
+# Clean egocentric view: no target-colour ring painted on the RGB frames, and
+# no matching ring blanked out of the depth maps. Select with `render=noborder`.
+defaults:
+  - default
+
+show_borders: false

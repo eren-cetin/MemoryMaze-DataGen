@@ -1,0 +1,45 @@
+# NVS pair-dataset builder entrypoint: uv run mmz-build-nvs
+# (or python -m memorymaze_datagen.cli.build_nvs_dataset)
+# Each sample is a (ctxt, tgt) pair: a base there-and-back episode + its target camera
+# path, both rendered from poses. WebDataset tar shards only.
+#
+# The target sampling method is a config group (configs/nvs_method): pick it with
+# `nvs_method=hard` (default) or `nvs_method=jiggle`, and override its knobs with e.g.
+# `nvs_method.amplitude=0.3`.
+# Example: uv run mmz-build-nvs n_samples=100 nvs_method=jiggle
+defaults:
+  - trajectory: base
+  - nvs_method: hard   # target sampling method (configs/nvs_method/{hard,jiggle}.yaml)
+  - render: default
+  - _self_
+
+include_depth: true      # store the raycast depth for both the ctxt and tgt legs
+
+n_samples: 10
+samples_per_shard: 16    # pairs per nvs-%06d.tar shard (~540 MB/shard at 401 frames)
+base_seed: 1000          # pair i uses maze/episode seed base_seed + i
+seed_offset: 7           # mixed into the per-pair target RNG (distinct from the rollout seed)
+
+# Parallel, resumable local generation (remote=null; writes to local_dir on a shared
+# filesystem). Each shard is built independently and named deterministically, so any
+# worker can build any shard and a killed run resumes by re-running the same command --
+# shards already on disk are skipped. Determinism is per sample: pair i always uses
+# seed base_seed+i, no matter which worker builds it. Parallel mode requires remote=null.
+jobs: 1            # worker processes in the in-process pool (set to the CPU count, e.g. 64)
+num_workers: 1     # total workers across a SLURM array; worker owns shards where s % num_workers == worker_id
+worker_id: 0       # this worker's index in [0, num_workers); worker 0 also writes dataset.json
+overwrite: false   # rebuild shards even if their .tar already exists
+verify: false      # on resume, re-open each present shard and check its sample count before skipping
+
+# gzip each shard. Lossless: about 5x smaller on disk, ~4x the CPU on read.
+compress: false
+
+local_dir: outputs/data/nvs  # local dataset dir (used when remote is null)
+remote: null                 # SSH host to stream shards to
+remote_dir: null             # dataset dir on the remote host
+
+hydra:
+  run:
+    dir: ${local_dir}   # shards + dataset.json + hydra log all land here
+  job:
+    chdir: false        # keep cwd at the project root so local_dir resolves there

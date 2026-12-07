@@ -1,0 +1,34 @@
+# Trajectory-authoring UI server: uv run mmz-ui
+# Example: uv run mmz-ui port=9000 out_dir=/data/mm shard_size=512
+defaults:
+  - render: default
+  - _self_
+
+host: 127.0.0.1
+port: 8000
+
+# Maze size the board opens with; the UI's size box overrides it per maze. Any
+# odd '<n>x<n>' works -- 9/11/13/15 use memory_maze's own presets, larger sizes
+# are built at the 15x15 room density (see env/maze_env.py).
+size: "15x15"
+
+# ${now:...} is Hydra's built-in start-time resolver (cached per run, so every
+# interpolation below shares the same timestamp). Format avoids ':' for safe paths.
+job_name: manual_data/${now:%y%m%d_%H%M%S}
+out_dir: outputs/${job_name}  # dataset dir the Save button writes into
+shard_size: 256                     # episodes per train-{:06d}.tar before rolling to the next
+include_depth: true                 # store the depth raycast for each episode
+png_dir: ${out_dir}/ui_snapshots    # dir the "Save board PNG" button writes drawboard images to
+# Format is always the WebDataset legs retrieval layout -- the same fwd|turn|bwd members
+# `mmz-build-retrieval` writes, so these episodes sit beside the generated retrieval set
+# and read through the same loader. n_turn is always 0 (the agent turns while walking
+# rather than in a budgeted rotation block), and a trajectory drawn without a return leg
+# simply has n_return 0; both still write every leg member.
+
+hydra:
+  run:
+    dir: ${out_dir}                 # keep the server log here
+  output_subdir: null               # a long-running server needs no per-run .hydra dir
+  job:
+    chdir: false                    # stay in the launch dir so out_dir resolves there
+

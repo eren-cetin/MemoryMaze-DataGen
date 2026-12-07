@@ -1,0 +1,18 @@
+# "Reasoning" trajectory preset: one continuous exploratory walk, split into a
+# prefix (context) and a continuation (what the model has to extend into).
+# Inherits `base`. Selected by build_reasoning_dataset; see rollout/reasoning.py.
+defaults:
+  - base
+
+# n_forward = the prefix, n_return = the continuation. There is no rotation block:
+# the agent just keeps walking across the boundary, so n_turn must stay 0.
+n_forward: 101
+n_turn: 0
+n_return: 101
+
+# Deliberately the same route settings as trajectory/retrieval.yaml, so a reasoning
+# set and a retrieval set of the same size differ only in leg structure and stay
+# comparable. Coverage sweeps toward unwalked cells.
+tour_policy: coverage
+tour_temperature: 0.5  # ~0 = always the nearest unvisited cell: the tightest sweep
+tour_detour_prob: 0.0  # random hops only break up the sweep

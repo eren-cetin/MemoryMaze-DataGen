@@ -1,0 +1,1521 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Memory Maze Trajectory Studio</title>
+  <style>
+    :root {
+      --bg: #14161a;
+      --panel: #1e2127;
+      --line: #2c313a;
+      --floor: #e9e7dd;
+      --wall: #262a31;
+      --ink: #e6e8ec;
+      --muted: #9aa2ad;
+      --accent: #f2933c;
+      --accent2: #4ba3e3;
+      --good: #4fb477;
+      --bad: #e0645f;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    header {
+      padding: 16px 22px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    header h1 {
+      font-size: 17px;
+      margin: 0;
+      font-weight: 650;
+    }
+
+    header .sub {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 22px;
+      padding: 22px;
+      align-items: start;
+      /* The board column is `auto`, so every extra pixel here goes to the video
+         column. Raise/drop this to make the journey videos bigger on a wide
+         monitor; the videos are 256x768 sources, so past ~2x they soften. */
+      max-width: 2200px;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 16px;
+    }
+
+    .board {
+      position: relative;
+      width: max-content;
+    }
+
+    #maze {
+      border-radius: 6px;
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    #maze.edit {
+      cursor: grab;
+    }
+
+    #maze.edit.grabbing {
+      cursor: grabbing;
+    }
+
+    .modeToggle {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      display: flex;
+      gap: 3px;
+      background: rgba(20, 22, 26, 0.82);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 3px;
+    }
+
+    .modeToggle button {
+      padding: 5px 7px;
+      border: none;
+      background: transparent;
+      border-radius: 6px;
+      line-height: 0;
+    }
+
+    .modeToggle button:hover {
+      background: #333a45;
+    }
+
+    .modeToggle button.active {
+      background: var(--accent);
+    }
+
+    .modeToggle button svg {
+      width: 18px;
+      height: 18px;
+      fill: none;
+      stroke: var(--ink);
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .modeToggle button.active svg {
+      stroke: #1a1206;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    button {
+      background: var(--line);
+      color: var(--ink);
+      border: 1px solid #384150;
+      border-radius: 7px;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 550;
+      cursor: pointer;
+      transition: background .12s;
+    }
+
+    button:hover {
+      background: #333a45;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #1a1206;
+      border-color: var(--accent);
+    }
+
+    button.primary:hover {
+      background: #ffa54e;
+    }
+
+    button:disabled {
+      opacity: .45;
+      cursor: not-allowed;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 12.5px;
+      margin-top: 12px;
+    }
+
+    /* One line per toolbar control, so the reference stays scannable. */
+    .hint ul.controls {
+      margin: 6px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .hint ul.controls li {
+      margin: 2px 0;
+    }
+
+    .hint ul.controls i {
+      color: var(--ink);
+      font-style: normal;
+      opacity: .75;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 9px 0;
+    }
+
+    .row label {
+      color: var(--muted);
+      min-width: 108px;
+    }
+
+    input[type=number],
+    input[type=text] {
+      background: #14171c;
+      color: var(--ink);
+      border: 1px solid #333a45;
+      border-radius: 6px;
+      padding: 6px 8px;
+      width: 120px;
+      font-size: 13px;
+    }
+
+    input[type=range] {
+      width: 150px;
+    }
+
+    /* A button welded to the inputs it drives, so it reads as one control. Loose
+       in the toolbar a bare number gives no clue which button it belongs to.
+       Must come after the input rules above: same specificity, later wins. */
+    .ctl {
+      display: inline-flex;
+      align-items: stretch;
+      border: 1px solid #384150;
+      border-radius: 7px;
+      overflow: hidden;
+    }
+
+    .ctl>button,
+    .ctl>input,
+    .ctl>select {
+      border: none;
+      border-radius: 0;
+      margin: 0;
+    }
+
+    .ctl>select {
+      background: #14171c;
+      color: var(--ink);
+      padding: 0 6px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    /* Divider between the parts -- except label->input, which is one unit. */
+    .ctl>*+* {
+      border-left: 1px solid #384150;
+    }
+
+    .ctl>.ctlLabel+input {
+      border-left: none;
+    }
+
+    .ctlLabel {
+      display: flex;
+      align-items: center;
+      padding: 0 6px;
+      background: #14171c;
+      color: var(--muted);
+      font-size: 11.5px;
+      white-space: nowrap;
+    }
+
+    /* Dir paths get long (timestamped) -- let them grow to fill their row. */
+    #outDir,
+    #pngDir {
+      width: auto;
+      flex: 1 1 240px;
+    }
+
+    .sidefoot {
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    #status {
+      margin-top: 12px;
+      font-size: 13px;
+      min-height: 20px;
+    }
+
+    .ok {
+      color: var(--good);
+    }
+
+    .warn {
+      color: var(--bad);
+    }
+
+    video {
+      width: 100%;
+      border-radius: 8px;
+      background: #000;
+      margin-top: 6px;
+    }
+
+    .vlabel {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 8px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .videos {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-top: 6px;
+    }
+
+    .vtools {
+      margin-top: 4px;
+    }
+
+    .trim {
+      position: relative;
+      height: 10px;
+      margin-top: 6px;
+      background: #14171c;
+      border: 1px solid #333a45;
+      border-radius: 5px;
+      touch-action: none;
+    }
+
+    .trim-sel {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: rgba(75, 163, 227, 0.28);
+    }
+
+    .trim-play {
+      position: absolute;
+      top: -2px;
+      bottom: -2px;
+      width: 2px;
+      background: var(--bad);
+      pointer-events: none;
+    }
+
+    .trim-h {
+      position: absolute;
+      top: -3px;
+      width: 9px;
+      height: 16px;
+      margin-left: -4.5px;
+      background: #cfd6df;
+      border: 1px solid #333a45;
+      border-radius: 3px;
+      cursor: ew-resize;
+    }
+
+    .trim-label {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-top: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      margin-right: 6px;
+      vertical-align: -1px;
+    }
+
+    .layerbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      margin-top: 12px;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px;
+      border: 1px solid #384150;
+      border-radius: 16px;
+      background: var(--line);
+      color: var(--ink);
+      font-size: 12.5px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .chip.active {
+      border-color: var(--accent2);
+      background: #243244;
+    }
+
+    .chip.add {
+      border-style: dashed;
+      color: var(--muted);
+    }
+
+    .chip .x {
+      margin-left: 3px;
+      opacity: .55;
+      font-size: 11px;
+    }
+
+    .chip .x:hover {
+      opacity: 1;
+    }
+
+    .seedpill {
+      font-variant-numeric: tabular-nums;
+      color: var(--accent2);
+    }
+
+    details {
+      margin-top: 12px;
+    }
+
+    summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    .spin {
+      display: inline-block;
+      width: 13px;
+      height: 13px;
+      border: 2px solid #555;
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: sp .7s linear infinite;
+      vertical-align: -2px;
+      margin-right: 6px;
+    }
+
+    @keyframes sp {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <h1>Memory Maze · Trajectory Studio</h1>
+    <span class="sub">Generate a maze, draw a path on the floor, roll it out.</span>
+  </header>
+
+  <main>
+    <section class="panel" id="boardPane">
+      <div class="board">
+        <canvas id="maze" width="510" height="510"></canvas>
+        <div class="modeToggle">
+          <button id="modeDraw" class="active" title="Draw mode — drag to add path points">
+            <svg viewBox="0 0 24 24">
+              <rect x="7" y="3" width="10" height="18" rx="5" />
+              <line x1="12" y1="7" x2="12" y2="11" />
+            </svg>
+          </button>
+          <button id="modeEdit" title="Edit mode — drag existing points to reposition">
+            <svg viewBox="0 0 24 24">
+              <path
+                d="M8 12V6.5a1.5 1.5 0 0 1 3 0V11V5a1.5 1.5 0 0 1 3 0v6V6.5a1.5 1.5 0 0 1 3 0V13a1.5 1.5 0 0 1 3 0v3a5 5 0 0 1-5 5h-1.5a5 5 0 0 1-3.9-1.9l-3.1-3.9c-.7-.9.5-2.1 1.5-1.4L8 14z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="layerbar" id="layerbar"></div>
+      <div class="toolbar">
+        <span class="ctl">
+          <button id="newMaze">🎲 New maze</button>
+          <span class="ctlLabel">size</span>
+          <input id="mazeSize" type="number" min="5" step="2" value="15"
+            title="maze size in cells (odd, square) — takes effect on the next 🎲 New maze"
+            style="width: 54px" />
+        </span>
+        <button id="clearPath">Clear path</button>
+        <button id="undo">Undo point</button>
+        <button id="coarsen" title="Thin the control points (wall-safe) for coarser edits">Coarsen</button>
+        <span class="ctl">
+          <button id="jiggle" title="Analytical Fourier-sine wiggle along the normal; endpoints pinned (click again for more)">Jiggle</button>
+          <span class="ctlLabel">order</span>
+          <input id="jiggleOrder" type="number" min="1" max="12" step="1" value="3"
+            title="number of Fourier sine modes (degrees of freedom) for the jiggle"
+            style="width: 46px" />
+        </span>
+        <span class="ctl">
+          <button id="procedural" title="Fill the active layer with a machine-planned trajectory">Procedural</button>
+          <select id="procMethod" title="planning method">
+            <option value="tour">Tour (BFS)</option>
+            <option value="spline_qp">Smooth QP (B-spline)</option>
+          </select>
+          <span class="ctlLabel">n_forward</span>
+          <input id="procNForward" type="number" min="20" max="6000" step="10" value="101"
+            title="frame count for the procedural trajectory (same meaning as build.py / retrieval.yaml)"
+            style="width: 62px" />
+        </span>
+        <button id="legToggle" disabled
+          title="Draw the RETURN leg. It starts locked to the forward stroke's last point, and is saved as the sample's bwd leg.">↩ Start backward trajectory</button>
+        <button id="generate" class="primary" disabled>▶ Generate all</button>
+      </div>
+      <div class="hint">
+        <b>Mouse</b> icon: drag from the green spawn ○ to draw. <b>Hand</b> icon:
+        drag a point to move it, box-select a range to drag together, or
+        double-click a segment to insert a point. Add <b>+ trajectory</b> layers
+        to overlay and compare several on the same maze (<b>⌘/Ctrl+C</b>
+        duplicates the active one). Only floor cells are used.
+        Seed <span id="seedPill" class="seedpill">—</span>.
+        <ul class="controls">
+          <li><b>🎲 New maze</b> <i>size</i> — fresh layout; <i>size</i> is the maze edge in cells (odd), applied on the next click.</li>
+          <li><b>Clear path</b> / <b>Undo point</b> — drop the active layer's whole stroke / just its last point.</li>
+          <li><b>Coarsen</b> — thin the control points (wall-safe) so there is less to drag.</li>
+          <li><b>Jiggle</b> <i>order</i> — wobble the path inside its corridor; <i>order</i> = number of sine modes, higher = wigglier. Click again for more.</li>
+          <li><b>Procedural</b> <i>method</i> <i>n_forward</i> — plan a tour into the active layer; <i>n_forward</i> = frames to generate (~4.5 frames per cell walked).</li>
+          <li><b>▶ Generate all</b> — roll out every non-empty layer and preview the RGB | depth | top-down videos.</li>
+        </ul>
+      </div>
+      <div id="sizeWarn" class="hint" style="display:none"></div>
+      <div id="status"></div>
+    </section>
+
+    <section class="panel">
+      <div class="row"><label>Advance radius</label>
+        <input type="range" id="advance" min="0.2" max="1.0" step="0.05" value="0.5" />
+        <span id="advanceV" class="sidefoot">0.50</span>
+      </div>
+      <div class="row"><label>Turn threshold</label>
+        <input type="range" id="turn" min="0.4" max="1.6" step="0.05" value="1.0" />
+        <span id="turnV" class="sidefoot">1.00</span>
+      </div>
+      <div class="row"><label>Max frames</label>
+        <input type="number" id="maxFrames" min="50" max="6000" step="50" value="1500" />
+      </div>
+      <div class="row"><label>Recover on wedge</label>
+        <input type="checkbox" id="unwedge" checked />
+      </div>
+      <div class="row">
+        <label title="memory_maze paints the current target's colour as a 2px ring on every RGB frame; off also keeps the matching 2px of real depth">Target border</label>
+        <input type="checkbox" id="showBorders" checked />
+      </div>
+
+      <div id="videos" class="videos"></div>
+
+      <details open>
+        <summary>Save to dataset</summary>
+        <div class="row" style="margin-top:10px"><label>Output dir</label>
+          <input type="text" id="outDir" value="ui_dataset" />
+        </div>
+        <div class="row"><label>Include depth</label>
+          <input type="checkbox" id="incDepth" checked />
+        </div>
+        <button id="save" disabled>💾 Append to train-*.tar</button>
+        <div id="saveStatus" class="sidefoot" style="margin-top:8px"></div>
+      </details>
+
+      <details>
+        <summary>Save board as PNG</summary>
+        <div class="row" style="margin-top:10px"><label>Snapshot dir</label>
+          <input type="text" id="pngDir" value="ui_snapshots" />
+        </div>
+        <button id="savePng" disabled>🖼 Save board PNG</button>
+        <div id="pngStatus" class="sidefoot" style="margin-top:8px"></div>
+      </details>
+    </section>
+  </main>
+
+  <script>
+    const CELL_MAX = 37;          // px per maze cell
+    const BOARD_MAX = 900;        // px -- board edge past which cells shrink to fit
+    let CELL = CELL_MAX;          // recomputed per maze so any size fits on screen
+    const MIN_STEP = 0.32;        // min spacing (cells) between kept waypoints
+    const WALL_MARGIN = 0.15;     // keep drawn segments this far (cells) off walls
+    const JIGGLE = 0.25;          // max lateral offset (cells) of the Fourier-sine jiggle
+    const JIGGLE_CLEARANCE = 0.3; // wall margin for jiggle (> WALL_MARGIN: the ball needs
+    //                               more room than a drawn line, else it scrapes/wedges)
+    const SELF_INT_WINDOW = 4;    // forbid jiggled self-crossings within +/- this many nodes
+    let FPS = 20;                 // rollout video frame rate; /api/config overrides it
+    const canvas = document.getElementById("maze");
+    const ctx = canvas.getContext("2d");
+
+    let maze = null;              // {seed, layout, rows, cols, spawn, heading}
+    // Trajectory layers overlaid on one maze for comparison. `path` is the ACTIVE
+    // layer's working array; syncActive() writes it back to its layer on switch,
+    // generate, and save (coarsen/clear reassign `path`, so they sync explicitly).
+    const LAYER_COLORS = ["#f2933c", "#4ba3e3", "#a06bff", "#4fb477"];
+    const LAYER_NAMES = ["A", "B", "C", "D"];
+    let layers = [];             // [{path:[{x,y}], bwd:[{x,y}], color, name, result}]
+    // Which leg the live `path` alias points at. One alias, not two: everything that
+    // edits a stroke (addPoint, drag, coarsen, jiggle, delete, insert) already works on
+    // `path`, so it works on the return leg unchanged once the alias is repointed.
+    let leg = "fwd";
+    const legKey = () => (leg === "bwd" ? "bwd" : "path");
+    let active = 0;              // index of the layer being drawn/edited
+    let path = [];               // == layers[active].path (active layer's waypoints)
+    let drawing = false;
+    let mode = "draw";           // "draw" (add points) | "edit" (select/move points)
+    let selection = new Set();   // selected point indices (edit mode, active layer)
+    let editDrag = null;         // active edit gesture: {kind:"move"|"box", ...}
+    const GRAB_PX = 11;          // grab radius (px) for picking a point in edit mode
+
+    const $ = (id) => document.getElementById(id);
+    const setStatus = (html, cls = "") => { $("status").innerHTML = `<span class="${cls}">${html}</span>`; };
+
+    // ---- trajectory layers -------------------------------------------------
+    function newLayer() {
+      const i = layers.length;
+      return {
+        path: [], bwd: [],                            // the forward and return strokes
+        result: null, targetFrames: null,             // exact n_forward for this layer (procedural)
+        color: LAYER_COLORS[i % LAYER_COLORS.length],
+        name: LAYER_NAMES[i] || `L${i + 1}`,
+      };
+    }
+    function syncActive() { if (layers[active]) layers[active][legKey()] = path; }
+    function legLabel() {
+      const b = $("legToggle");
+      b.textContent = leg === "bwd" ? "↩ Backward — click for forward"
+                                    : "↩ Start backward trajectory";
+      b.classList.toggle("primary", leg === "bwd");
+    }
+
+    // Switch which leg the pointer edits. The return leg is anchored on the forward
+    // leg's end, so there is nothing to draw until a forward stroke exists.
+    function setLeg(which) {
+      syncActive();
+      leg = layers[active] && layers[active].path.length ? which : "fwd";
+      path = layers[active][legKey()];
+      selection = new Set(); editDrag = null;
+      legLabel(); renderLayerBar(); updateButtons(); draw();
+      setStatus(leg === "bwd"
+        ? "Backward leg — the stroke starts where the forward leg ends. The agent turns "
+          + "around while walking its first points."
+        : `Editing the forward leg of ${layers[active].name}.`);
+    }
+
+    function updateButtons() {
+      syncActive();
+      $("generate").disabled = !layers.some((l) => l.path.length);
+      $("save").disabled = !layers.some((l) => l.result && l.result.token);
+      // A return leg needs a forward leg to start from.
+      $("legToggle").disabled = !(layers[active] && layers[active].path.length);
+    }
+    function renderLayerBar() {
+      const bar = $("layerbar"); bar.innerHTML = "";
+      layers.forEach((l, i) => {
+        const chip = document.createElement("span");
+        chip.className = "chip" + (i === active ? " active" : "");
+        // The return count is shown separately so it is obvious at a glance which
+        // trajectories are there-and-back and which are still forward-only.
+        const bwdTag = l.bwd.length ? ` <span style="color:${BWD_COLOR}">↩${l.bwd.length}</span>` : "";
+        chip.innerHTML = `<span class="dot" style="background:${l.color}"></span>${l.name}` + bwdTag +
+          (l.path.length ? ` · ${l.path.length}pt` : "");
+        chip.onclick = () => selectLayer(i);
+        if (layers.length > 1 && i === active) {
+          const x = document.createElement("span");
+          x.className = "x"; x.textContent = "✕";
+          x.onclick = (e) => { e.stopPropagation(); removeLayer(i); };
+          chip.appendChild(x);
+        }
+        bar.appendChild(chip);
+      });
+      const add = document.createElement("span");
+      add.className = "chip add"; add.textContent = "+ trajectory";
+      add.onclick = addLayer;
+      bar.appendChild(add);
+    }
+    function selectLayer(i) {
+      syncActive();
+      active = i; leg = "fwd"; path = layers[active].path;
+      selection = new Set(); editDrag = null;
+      legLabel(); renderLayerBar(); updateButtons(); draw();
+      setStatus(`Editing trajectory ${layers[active].name}.`);
+    }
+    function addLayer() {
+      syncActive();
+      layers.push(newLayer());
+      selectLayer(layers.length - 1);
+    }
+    function removeLayer(i) {
+      if (layers.length <= 1) return;
+      layers.splice(i, 1);
+      if (active >= layers.length) active = layers.length - 1;
+      path = layers[active].path; selection = new Set(); editDrag = null;
+      renderLayerBar(); renderVideos(); updateButtons(); draw();
+    }
+    // Duplicate the active trajectory into a fresh layer (Cmd/Ctrl+C), then make it
+    // active -- the original stays overlaid dimmed so you can tweak the copy.
+    function duplicateActiveLayer() {
+      syncActive();
+      const src = layers[active];
+      if (!src || !src.path.length) {
+        setStatus("Nothing to copy — the active trajectory is empty.", "warn");
+        return;
+      }
+      const copy = newLayer();
+      copy.path = src.path.map((p) => ({ x: p.x, y: p.y }));   // deep copy the points
+      copy.bwd = src.bwd.map((p) => ({ x: p.x, y: p.y }));     // ...and the return leg
+      copy.targetFrames = src.targetFrames;                    // keep the same n_forward
+      const srcName = src.name;
+      layers.push(copy);
+      selectLayer(layers.length - 1);
+      setStatus(`Copied ${srcName} → ${copy.name} (${copy.path.length} points). Edit ${copy.name} freely.`);
+    }
+    // Delete the selected nodes from the active layer (Delete/Backspace in edit
+    // mode). Removing a bend can leave a bridge segment that crosses a wall, so we
+    // warn if that happens -- the delete still applies (it's an intentional edit).
+    function deleteSelected() {
+      if (mode !== "edit" || !selection.size) return;
+      const removed = selection.size;
+      path = path.filter((_, i) => !selection.has(i));
+      layers[active][legKey()] = path;
+      selection = new Set(); editDrag = null;
+      let bad = 0, prev = anchor();
+      for (const p of path) { if (!segmentClear(prev, p)) bad++; prev = p; }
+      renderLayerBar(); updateButtons(); draw();
+      setStatus(
+        bad
+          ? `Deleted ${removed} point(s) — ⚠ ${bad} segment(s) now cross a wall; fix before generating.`
+          : `Deleted ${removed} point(s).`,
+        bad ? "warn" : "");
+    }
+
+    // The return leg's stroke: purple and dashed. Dashed as well as tinted because
+    // #a06bff is already layer C's colour, so hue alone would be ambiguous on a
+    // multi-layer board -- the dash says "return leg" whatever the layer.
+    const BWD_COLOR = "#a06bff";
+    const BWD_DASH = [6, 4];
+
+    const spawnPt = () => ({ x: maze.spawn[0], y: maze.spawn[1] });
+    // Where a layer's return leg starts: the end of its forward stroke.
+    const legEnd = (l) => (l.path.length ? l.path[l.path.length - 1] : spawnPt());
+
+    // Node -1 of the stroke being edited: the spawn for the forward leg, and the
+    // forward leg's last point for the return leg -- which is what locks the return to
+    // where the agent actually finishes walking, exactly as the server anchors it.
+    function anchor() {
+      if (leg === "bwd" && layers[active] && layers[active].path.length) {
+        const e = layers[active].path[layers[active].path.length - 1];
+        return { x: e.x, y: e.y };
+      }
+      return { x: maze.spawn[0], y: maze.spawn[1] };
+    }
+
+    function isFloor(cx, cy) {
+      if (!maze) return false;
+      const r = Math.floor(cy), c = Math.floor(cx);
+      return r >= 0 && r < maze.rows && c >= 0 && c < maze.cols && maze.layout[r][c] === 1;
+    }
+
+    // The board draws the border wall ring, which only cell_texture records, so every
+    // canvas coordinate is offset by one cell -- the `pad` topdown_svg applies for the
+    // same reason. PAD is 0 when a response carries no palette and the ring is unknown.
+    let PAD = 0;
+
+    // Two-tone fallback for a maze with no palette; the greys topdown_svg falls back to.
+    const FALLBACK_CELLS = { colors: ["#323232", "#d2d2d2"], kinds: ["wall", "floor"] };
+
+    // The drawn cell grid: the (n+2, n+2) texture grid when the server sent a palette
+    // (so the border ring is drawn), else the bare (n, n) wall/floor map.
+    function cells() {
+      if (maze.cell_texture && maze.textures) {
+        const g = maze.cell_texture, p = maze.textures;
+        return {
+          rows: g.length, cols: g[0].length, kinds: p.kinds,
+          colors: p.rgb.map((c) => "#" + c.map((v) => v.toString(16).padStart(2, "0")).join("")),
+          at: (r, c) => g[r][c],
+        };
+      }
+      return {
+        rows: maze.rows, cols: maze.cols, ...FALLBACK_CELLS,
+        at: (r, c) => (maze.layout[r][c] === 1 ? 1 : 0),
+      };
+    }
+
+    // Cell (data) coords -> canvas pixels, with a vertical flip so the board matches
+    // the top-down output panel (which draws y "up" via (M - y); see topdown.py).
+    // Waypoints stay in the model's y=row convention -- only display/input flip.
+    const px = (x) => (x + PAD) * CELL;
+    const py = (y) => (maze.rows + PAD - y) * CELL;
+
+    // Stroke a polyline (from `start` through pts) in a layer colour. `start` is the
+    // stroke's node -1: the spawn for a forward leg, the forward leg's end for a return.
+    function strokePath(start, pts, color, width, alpha, dash = null) {
+      if (!pts.length) return;
+      ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = width;
+      ctx.lineJoin = "round"; ctx.lineCap = "round";
+      if (dash) ctx.setLineDash(dash);
+      ctx.beginPath();
+      ctx.moveTo(px(start.x), py(start.y));
+      for (const p of pts) ctx.lineTo(px(p.x), py(p.y));
+      ctx.stroke(); ctx.globalAlpha = 1; ctx.setLineDash([]);
+    }
+
+    // clean=true renders without the edit-mode grab handles (for the PNG export).
+    function draw(clean = false) {
+      const edit = !clean && mode === "edit";
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!maze) return;
+      // Cells (row r drawn flipped: row 0 sits at the bottom, matching the output).
+      // With a palette this is the seed-drawn wall/floor colour per cell, faded on the
+      // floor only -- the same treatment topdown_svg gives its floor group, so the
+      // colour blocks carry the board and a trajectory still reads over the floor.
+      const grid = cells();
+      for (let r = 0; r < grid.rows; r++) {
+        for (let c = 0; c < grid.cols; c++) {
+          const t = grid.at(r, c);
+          ctx.globalAlpha = grid.kinds[t] === "floor" ? 0.5 : 1;
+          ctx.fillStyle = grid.colors[t];
+          ctx.fillRect(c * CELL, (grid.rows - 1 - r) * CELL, CELL, CELL);
+        }
+      }
+      ctx.globalAlpha = 1;
+      // Grid lines (uniform -- the flip leaves them unchanged).
+      ctx.strokeStyle = "rgba(0,0,0,0.06)"; ctx.lineWidth = 1;
+      for (let i = 0; i <= grid.rows; i++) {
+        ctx.beginPath(); ctx.moveTo(0, i * CELL); ctx.lineTo(grid.cols * CELL, i * CELL); ctx.stroke();
+      }
+      for (let i = 0; i <= grid.cols; i++) {
+        ctx.beginPath(); ctx.moveTo(i * CELL, 0); ctx.lineTo(i * CELL, grid.rows * CELL); ctx.stroke();
+      }
+      // Inactive trajectory layers, dimmed underneath (the overlay comparison).
+      for (let k = 0; k < layers.length; k++) {
+        if (k === active || !layers[k].path.length) continue;
+        strokePath(spawnPt(), layers[k].path, layers[k].color, 3, 0.3);
+        if (layers[k].bwd.length) {
+          strokePath(legEnd(layers[k]), layers[k].bwd, BWD_COLOR, 3, 0.25, BWD_DASH);
+        }
+        const e = layers[k].path[layers[k].path.length - 1];
+        ctx.globalAlpha = 0.5; ctx.fillStyle = layers[k].color;
+        ctx.beginPath(); ctx.arc(px(e.x), py(e.y), 3, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      }
+      // Points to highlight on the ACTIVE layer: selection + live box preview.
+      const hi = edit ? new Set(selection) : new Set();
+      if (edit && editDrag && editDrag.kind === "box") {
+        for (const i of pointsInBox(editDrag.start, editDrag.end)) hi.add(i);
+      }
+      const aCol = layers[active] ? layers[active].color : "#f2933c";
+      // Active path polyline + waypoints (dots in draw mode, grabbable rings in edit).
+      if (path.length) {
+        // Both legs of the active layer are drawn; only the one being edited carries
+        // node handles, so it is always clear which stroke a drag would move.
+        strokePath(spawnPt(), layers[active].path, aCol, leg === "bwd" ? 3 : 3.5,
+                   leg === "bwd" ? 0.45 : 1);
+        if (layers[active].bwd.length) {
+          strokePath(legEnd(layers[active]), layers[active].bwd, BWD_COLOR,
+                     leg === "bwd" ? 3.5 : 3, leg === "bwd" ? 1 : 0.45, BWD_DASH);
+        }
+        for (let i = 0; i < path.length; i++) {
+          const p = path[i], last = i === path.length - 1, sel = hi.has(i);
+          const rr = edit ? (sel ? 6 : 5) : (last ? 5 : 2.6);
+          ctx.fillStyle = sel ? "#ffe08a" : (last && !edit ? "#e0645f" : aCol);
+          ctx.beginPath(); ctx.arc(px(p.x), py(p.y), rr, 0, 7); ctx.fill();
+          if (edit) {
+            ctx.strokeStyle = "#1a1206"; ctx.lineWidth = 1.5;
+            ctx.beginPath(); ctx.arc(px(p.x), py(p.y), rr, 0, 7); ctx.stroke();
+          }
+        }
+      }
+      // Rubber-band rectangle while box-selecting.
+      if (edit && editDrag && editDrag.kind === "box") {
+        const x0 = px(editDrag.start.x), y0 = py(editDrag.start.y);
+        const x1 = px(editDrag.end.x), y1 = py(editDrag.end.y);
+        const rx = Math.min(x0, x1), ry = Math.min(y0, y1);
+        ctx.fillStyle = "rgba(75,163,227,0.14)";
+        ctx.strokeStyle = "#4ba3e3"; ctx.lineWidth = 1.2; ctx.setLineDash([5, 3]);
+        ctx.fillRect(rx, ry, Math.abs(x1 - x0), Math.abs(y1 - y0));
+        ctx.strokeRect(rx, ry, Math.abs(x1 - x0), Math.abs(y1 - y0));
+        ctx.setLineDash([]);
+      }
+      // Spawn.
+      const [sx, sy] = maze.spawn;
+      ctx.fillStyle = "#4fb477"; ctx.strokeStyle = "#0c3b23"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(px(sx), py(sy), 6.5, 0, 7); ctx.fill(); ctx.stroke();
+    }
+
+    function evtCell(e) {
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) / CELL - PAD;
+      const y = maze.rows + PAD - (e.clientY - rect.top) / CELL;   // invert the y flip
+      return { x, y };
+    }
+
+    // Does the straight segment a->b stay on open floor (with a wall margin)?
+    // Mirrors the planner's line_of_sight: sampling the segment and checking a small
+    // box around each point rejects moves that cut across (or clip the corner of) a
+    // wall, even when both endpoints are floor -- so the drawn path never asks the
+    // agent to walk through a wall (which is what wedges it).
+    function segmentClear(a, b, margin = WALL_MARGIN) {
+      const n = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / 0.1));
+      for (let k = 0; k <= n; k++) {
+        const px = a.x + (b.x - a.x) * (k / n);
+        const py = a.y + (b.y - a.y) * (k / n);
+        for (const dx of [-margin, 0, margin])
+          for (const dy of [-margin, 0, margin])
+            if (!isFloor(px + dx, py + dy)) return false;
+      }
+      return true;
+    }
+
+    function addPoint(cx, cy) {
+      const prev = path.length ? path[path.length - 1] : anchor();
+      if (Math.hypot(cx - prev.x, cy - prev.y) < MIN_STEP && path.length) return;
+      if (!segmentClear(prev, { x: cx, y: cy })) {   // never draw through a wall
+        setStatus("✋ can't draw through a wall — keep the line on the floor.", "warn");
+        return;
+      }
+      path.push({ x: cx, y: cy });
+      $("generate").disabled = false;
+      draw();
+    }
+
+    // Nearest path point within the grab radius of a canvas pixel, or -1.
+    function pointAt(mx, my) {
+      let best = -1, bestD = GRAB_PX;
+      for (let i = 0; i < path.length; i++) {
+        const d = Math.hypot(px(path[i].x) - mx, py(path[i].y) - my);
+        if (d <= bestD) { bestD = d; best = i; }
+      }
+      return best;
+    }
+
+    // Indices whose (x, y) fall inside the cell-space box a..b (for rubber-band select).
+    function pointsInBox(a, b) {
+      const xlo = Math.min(a.x, b.x), xhi = Math.max(a.x, b.x);
+      const ylo = Math.min(a.y, b.y), yhi = Math.max(a.y, b.y);
+      const res = [];
+      for (let i = 0; i < path.length; i++) {
+        const p = path[i];
+        if (p.x >= xlo && p.x <= xhi && p.y >= ylo && p.y <= yhi) res.push(i);
+      }
+      return res;
+    }
+
+    // Translate every point in `orig` (index -> pre-drag position) by (dx, dy),
+    // committing only if ALL stay on floor and every segment touching a moved point
+    // still clears the walls -- so a group nudge, like a single one, can't cross a
+    // wall. Neighbours also in the group use their candidate positions.
+    function tryMoveGroup(orig, dx, dy) {
+      const cand = new Map();
+      for (const [i, p] of orig) cand.set(i, { x: p.x + dx, y: p.y + dy });
+      const at = (i) => cand.get(i) || (i < 0 ? anchor() : path[i]);
+      for (const [i, p] of cand) {
+        if (!isFloor(p.x, p.y)) return false;
+        if (!segmentClear(at(i - 1), p)) return false;
+        if (i < path.length - 1 && !segmentClear(p, at(i + 1))) return false;
+      }
+      for (const [i, p] of cand) path[i] = p;
+      return true;
+    }
+
+    // Thin the control points with a wall-aware string-pull (line_of_sight): keep a
+    // point only where a straight, wall-clear segment can't skip it (bends) plus the
+    // endpoint. Fewer, chunkier handles for coarse edits; the walk stays wall-safe.
+    function coarsen() {
+      if (path.length <= 2) return;
+      const out = [];
+      let from = anchor();
+      for (let j = 0; j < path.length - 1; j++) {
+        if (!segmentClear(from, path[j + 1])) { out.push(path[j]); from = path[j]; }
+      }
+      out.push(path[path.length - 1]);
+      const before = path.length;
+      path = out; layers[active][legKey()] = path; selection = new Set(); editDrag = null;
+      setStatus(`Coarsened ${before} → ${path.length} points.`);
+      renderLayerBar(); draw();
+    }
+
+    // True if segments a-b and c-d properly cross (collinear/endpoint touches -> false).
+    function segsCross(a, b, c, d) {
+      const o = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+      return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b);
+    }
+
+    // Would moving node i to `cand` make either of its two segments cross a nearby
+    // segment (within +/- SELF_INT_WINDOW nodes)? Nodes are [spawn, path[0..n-1]];
+    // segment s joins node(s-1)->node(s). Adjacent segments (sharing an endpoint
+    // with the moved node's segments) are skipped -- they legitimately meet, not cross.
+    function createsLocalCrossing(i, cand) {
+      const n = path.length;
+      const node = (j) => (j < 0 ? anchor() : path[j]);
+      const A0 = node(i - 1);                      // segA = (node i-1) -> cand   [segment i]
+      const hasB = i < n - 1, B1 = hasB ? node(i + 1) : null;  // segB = cand -> (node i+1) [seg i+1]
+      const lo = Math.max(0, i - SELF_INT_WINDOW);
+      const hi = Math.min(n - 1, i + SELF_INT_WINDOW + 1);
+      for (let s = lo; s <= hi; s++) {
+        const P = node(s - 1), Q = node(s);
+        if (s !== i - 1 && s !== i && s !== i + 1 && segsCross(A0, cand, P, Q)) return true;
+        if (hasB && s !== i && s !== i + 1 && s !== i + 2 && segsCross(cand, B1, P, Q)) return true;
+      }
+      return false;
+    }
+
+    // Analytical jiggle: displace the path along its local normal by a Fourier-sine
+    // field m(t) = sum_{k=1..K} a_k sin(k*pi*t), where t is normalised arc-length and
+    // a_k are random. It is smooth by construction and vanishes at t=0,1, so the first
+    // and last points stay pinned. Order K (# sine modes) is the degrees-of-freedom
+    // dial: K=1 is a single gentle bow, higher K adds finer structure. Applied in order
+    // with the usual feasibility back-off (wall clearance + no local self-crossing), so
+    // a point that can't take its full offset shrinks it along the same normal; offsets
+    // compound on repeat clicks. Arc-length and normals come from a pre-move snapshot.
+    function jiggle() {
+      const n = path.length;
+      if (n < 3) return;                        // only interior points move (endpoints pinned)
+      const K = Math.max(1, parseInt($("jiggleOrder").value) || 1);
+      const orig = path.map((p) => ({ x: p.x, y: p.y }));
+
+      // Normalised arc-length t_i in [0, 1].
+      const t = new Array(n); t[0] = 0;
+      for (let i = 1; i < n; i++) {
+        t[i] = t[i - 1] + Math.hypot(orig[i].x - orig[i - 1].x, orig[i].y - orig[i - 1].y);
+      }
+      const total = t[n - 1] || 1;
+      for (let i = 0; i < n; i++) t[i] /= total;
+
+      // Random sine series -> signed lateral magnitude, normalised to JIGGLE amplitude.
+      const a = Array.from({ length: K }, () => Math.random() * 2 - 1);
+      const m = new Array(n);
+      let mMax = 1e-6;
+      for (let i = 0; i < n; i++) {
+        let s = 0;
+        for (let k = 1; k <= K; k++) s += a[k - 1] * Math.sin(k * Math.PI * t[i]);
+        m[i] = s; mMax = Math.max(mMax, Math.abs(s));
+      }
+      const scale = JIGGLE / mMax;
+
+      // Unit normal from the pre-move tangent (central difference), rotated 90 degrees.
+      const normal = (i) => {
+        const b = orig[Math.min(n - 1, i + 1)], c = orig[Math.max(0, i - 1)];
+        const tx = b.x - c.x, ty = b.y - c.y, L = Math.hypot(tx, ty) || 1;
+        return { x: -ty / L, y: tx / L };
+      };
+
+      let moved = 0;
+      for (let i = 1; i < n - 1; i++) {         // endpoints (m ~ 0) stay put
+        const nv = normal(i), off = m[i] * scale;
+        const base = orig[i], dx = nv.x * off, dy = nv.y * off;
+        for (let f = 1.0; f > 0.05; f *= 0.6) { // shrink along the same normal if blocked
+          const cand = { x: base.x + dx * f, y: base.y + dy * f };
+          if (!segmentClear(path[i - 1], cand, JIGGLE_CLEARANCE)) continue;
+          if (!segmentClear(cand, path[i + 1], JIGGLE_CLEARANCE)) continue;
+          if (createsLocalCrossing(i, cand)) continue;   // no nearby self-intersection
+          path[i] = cand; if (f > 0.1) moved++;
+          break;
+        }
+      }
+      selection = new Set(); editDrag = null;
+      setStatus(`Jiggled ${moved}/${n - 2} interior points (order ${K}, endpoints pinned).`);
+      draw();
+    }
+
+    function evtPx(e) {
+      const r = canvas.getBoundingClientRect();
+      return { mx: e.clientX - r.left, my: e.clientY - r.top };
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      if (!maze) return;
+      canvas.setPointerCapture(e.pointerId);
+      if (mode === "edit") {
+        const { mx, my } = evtPx(e);
+        const hit = pointAt(mx, my);
+        const cell = evtCell(e);
+        if (hit >= 0) {
+          if (e.shiftKey) {                          // shift-click toggles membership
+            selection.has(hit) ? selection.delete(hit) : selection.add(hit);
+            editDrag = null; draw(); return;
+          }
+          if (!selection.has(hit)) selection = new Set([hit]);   // grab a point outside the set -> fresh
+          const orig = new Map();
+          for (const i of selection) orig.set(i, { x: path[i].x, y: path[i].y });
+          editDrag = { kind: "move", anchor: cell, orig };       // drag the whole selection together
+          canvas.classList.add("grabbing");
+        } else {                                     // empty space -> rubber-band box select
+          if (!e.shiftKey) selection = new Set();
+          editDrag = { kind: "box", start: cell, end: cell, add: e.shiftKey };
+        }
+        draw();
+        return;
+      }
+      drawing = true;
+      const { x, y } = evtCell(e); addPoint(x, y);
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (mode === "edit") {
+        if (!editDrag) return;
+        const cell = evtCell(e);
+        if (editDrag.kind === "move") {
+          tryMoveGroup(editDrag.orig, cell.x - editDrag.anchor.x, cell.y - editDrag.anchor.y);
+        } else {
+          editDrag.end = cell;                       // grow the rubber-band box
+        }
+        draw();
+        return;
+      }
+      if (!drawing) return;
+      const { x, y } = evtCell(e); addPoint(x, y);
+    });
+    function endInteraction() {
+      if (editDrag && editDrag.kind === "box") {     // commit the box to the selection
+        const inside = pointsInBox(editDrag.start, editDrag.end);
+        if (editDrag.add) inside.forEach((i) => selection.add(i));
+        else selection = new Set(inside);
+        if (selection.size) setStatus(`Selected ${selection.size} point(s) — drag any to move them together.`);
+      }
+      drawing = false; editDrag = null; canvas.classList.remove("grabbing");
+      renderLayerBar(); updateButtons(); draw();
+    }
+    canvas.addEventListener("pointerup", endInteraction);
+    canvas.addEventListener("pointercancel", endInteraction);
+    canvas.addEventListener("pointerleave", () => { if (mode === "draw") drawing = false; });
+
+    // Double-click a segment (edit mode) to inject a node at that spot. The point
+    // is placed ON the segment (projection of the click), so the path shape is
+    // unchanged until dragged, and both new sub-segments inherit the original's
+    // wall clearance (they're sub-segments of an already-clear segment).
+    canvas.addEventListener("dblclick", (e) => {
+      if (!maze || mode !== "edit" || !path.length) return;
+      const { mx, my } = evtPx(e);
+      if (pointAt(mx, my) >= 0) return;              // on a node -> not an insert
+      const first = anchor();
+      let best = { d: 13, k: -1, pt: null };         // px pick threshold
+      for (let j = 0; j < path.length; j++) {        // segment j joins (j-1 | spawn) -> j
+        const A = j === 0 ? first : path[j - 1], B = path[j];
+        const ax = px(A.x), ay = py(A.y), vx = px(B.x) - ax, vy = py(B.y) - ay;
+        const len2 = vx * vx + vy * vy || 1;
+        const t = Math.max(0, Math.min(1, ((mx - ax) * vx + (my - ay) * vy) / len2));
+        const d = Math.hypot(mx - (ax + t * vx), my - (ay + t * vy));
+        // t is affine-invariant, so the same t locates the point in cell space.
+        if (d < best.d) best = { d, k: j, pt: { x: A.x + t * (B.x - A.x), y: A.y + t * (B.y - A.y) } };
+      }
+      if (best.k < 0) return;                         // click wasn't near a segment
+      path.splice(best.k, 0, best.pt);
+      selection = new Set([best.k]);                  // pre-select it, ready to drag
+      editDrag = null;
+      setStatus("Inserted a point — drag it to reshape the trajectory.");
+      renderLayerBar(); draw();
+    });
+
+    function setMode(m) {
+      mode = m;
+      selection = new Set(); editDrag = null;
+      $("modeDraw").classList.toggle("active", m === "draw");
+      $("modeEdit").classList.toggle("active", m === "edit");
+      canvas.classList.toggle("edit", m === "edit");
+      setStatus(m === "edit"
+        ? "Edit mode — drag a point to move it, box-select a range to drag together, double-click a segment to insert a point, or press Delete to remove selected. Shift-click adds/removes."
+        : "Draw mode — drag from the spawn ○ to add path points.");
+      draw();
+    }
+
+    // Cells shrink so the board fits BOARD_MAX; no size is refused, but past a
+    // point each cell is only a few px and drawing along corridors gets fiddly.
+    function sizeNotice() {
+      const el = $("sizeWarn");
+      const n = Math.max(maze.rows, maze.cols);
+      if (CELL >= 14) { el.style.display = "none"; return; }
+      el.style.display = "";
+      el.innerHTML = `<span class="warn">⚠ ${n}×${n} at ${CELL}px per cell.</span> ` +
+        (CELL < 8
+          ? "Cells are very small — drawing a stroke that stays in a corridor is hard at this scale; consider Procedural, then edit."
+          : "Cells are small — draw slowly, or use Procedural to seed the layer and edit from there.") +
+        " Each maze build and rollout also gets slower with size (roughly with area).";
+    }
+
+    async function newMaze(seed = null) {
+      const n = parseInt($("mazeSize").value);
+      setStatus('<span class="spin"></span>building maze…');
+      const r = await fetch("/api/maze", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ seed, size: `${n}x${n}` }),
+      });
+      if (!r.ok) {   // 422 from _resolve_size (not odd / not square / too small)
+        setStatus(`✗ ${(await r.json()).detail || r.statusText}`, "warn");
+        return;
+      }
+      maze = await r.json();
+      PAD = maze.cell_texture && maze.textures ? 1 : 0;   // the border ring, when known
+      const side = Math.max(maze.rows, maze.cols) + 2 * PAD;
+      CELL = Math.max(3, Math.min(CELL_MAX, Math.floor(BOARD_MAX / side)));
+      canvas.width = (maze.cols + 2 * PAD) * CELL; canvas.height = (maze.rows + 2 * PAD) * CELL;
+      // Pin the pane to the board width (border-box: + 16px padding + 1px border,
+      // each side) so the hint/toolbar/layers wrap within it instead of widening it.
+      $("boardPane").style.width = (canvas.width + 34) + "px";
+      layers = []; layers.push(newLayer()); active = 0; leg = "fwd"; path = layers[0].path;
+      selection = new Set(); editDrag = null;
+      $("videos").innerHTML = "";
+      $("generate").disabled = true; $("save").disabled = true; $("savePng").disabled = false;
+      $("seedPill").textContent = maze.seed;
+      sizeNotice();
+      renderLayerBar();
+      setStatus("Draw a path from the spawn ○. Use “+ trajectory” to compare several.");
+      draw();
+    }
+
+    function rolloutBody(l) {
+      return {
+        seed: maze.seed,
+        size: maze.size,   // the board's maze, not the size box (may differ until New maze)
+        waypoints: l.path.map((p) => [p.x, p.y]),
+        back_waypoints: l.bwd.length ? l.bwd.map((p) => [p.x, p.y]) : null,
+        max_frames: parseInt($("maxFrames").value),
+        target_frames: l.targetFrames || null,   // procedural layers -> exact n_forward
+        advance_radius: parseFloat($("advance").value),
+        turn_thresh: parseFloat($("turn").value),
+        unwedge: $("unwedge").checked,
+        show_borders: $("showBorders").checked,
+      };
+    }
+
+    // Roll out every non-empty layer (shared knobs + maze) and show the videos
+    // side by side, so the trajectories differ only by their drawn path.
+    async function generate() {
+      syncActive();
+      const todo = layers.filter((l) => l.path.length);
+      if (!todo.length) return;
+      $("generate").disabled = true;
+      try {
+        for (let n = 0; n < todo.length; n++) {
+          const l = todo[n];
+          setStatus(`<span class="spin"></span>rolling out ${l.name} (${n + 1}/${todo.length})…`);
+          const r = await fetch("/api/rollout", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(rolloutBody(l)),
+          });
+          if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+          const d = await r.json();
+          l.result = {
+            video: d.video, nFrames: d.n_frames, token: d.token,
+            nFwd: d.n_forward, nRet: d.n_return,
+            stuck: d.stuck, stationary: d.stationary_frac, nWp: d.n_waypoints,
+          };
+          renderVideos();
+        }
+        const stuckN = todo.filter((l) => l.result.stuck).length;
+        setStatus(`Rolled out ${todo.length} trajectory(ies)` +
+          (stuckN ? ` — ${stuckN} stuck ⚠` : " — all clean ✓") + ". Compare below.");
+      } catch (err) {
+        setStatus(`✗ ${err.message}`, "warn");
+      } finally {
+        updateButtons();
+      }
+    }
+
+    // One labelled video + trim bar per rolled-out layer, colour-matched to its
+    // board path. Trims (in/out frames) persist on the layer result across
+    // re-renders; a "Match shortest" button equalises them in one click.
+    function renderVideos() {
+      const box = $("videos"); box.innerHTML = "";
+      const withResult = layers.filter((l) => l.result);
+      if (withResult.length > 1) {
+        const tools = document.createElement("div"); tools.className = "vtools";
+        const b = document.createElement("button"); b.textContent = "⇥ Match shortest length";
+        b.title = "Trim every video to [0, shortest] so they share one length";
+        b.onclick = () => {
+          const minOut = Math.min(...withResult.map((l) => l.result.nFrames));
+          withResult.forEach((l) => { l.result.trimIn = 0; l.result.trimOut = minOut; });
+          renderVideos();
+        };
+        tools.appendChild(b); box.appendChild(tools);
+      }
+      const vids = [];
+      for (const l of layers) {
+        if (!l.result) continue;
+        if (l.result.trimIn == null) { l.result.trimIn = 0; l.result.trimOut = l.result.nFrames; }
+        const wrap = document.createElement("div"); wrap.className = "vwrap";
+        const v = document.createElement("video");
+        v.src = l.result.video; v.controls = v.muted = v.playsInline = true;
+        const lab = document.createElement("div"); lab.className = "vlabel";
+        const split = l.result.nRet ? ` (${l.result.nFwd}\u2192${l.result.nRet})` : "";
+        lab.innerHTML = `<span><span class="dot" style="background:${l.color}"></span>${l.name} · ${l.result.nFrames}f${split}</span>` +
+          (l.result.stuck ? `<span class="warn">⚠ ${(l.result.stationary * 100).toFixed(0)}% stuck</span>` : `<span class="ok">✓</span>`);
+        const bar = buildTrim(l, v);
+        wrap.append(v, bar.el, bar.label, lab); box.appendChild(wrap);
+        vids.push({ el: v, nFrames: l.result.nFrames, layer: l, bar });
+      }
+      if (vids.length) syncVideos(vids);
+    }
+
+    // A draggable in/out trim bar under a video. Handles set trimIn/trimOut (frames)
+    // on the layer result; returns {el, label, setPlayhead} for the sync loop.
+    function buildTrim(l, video) {
+      const n = l.result.nFrames;
+      const bar = document.createElement("div"); bar.className = "trim";
+      const sel = document.createElement("div"); sel.className = "trim-sel";
+      const play = document.createElement("div"); play.className = "trim-play";
+      const hin = document.createElement("div"); hin.className = "trim-h";
+      const hout = document.createElement("div"); hout.className = "trim-h";
+      bar.append(sel, play, hin, hout);
+      const label = document.createElement("div"); label.className = "trim-label";
+      const pct = (f) => (n ? (f / n) * 100 : 0);
+      function layout() {
+        hin.style.left = pct(l.result.trimIn) + "%";
+        hout.style.left = pct(l.result.trimOut) + "%";
+        sel.style.left = pct(l.result.trimIn) + "%";
+        sel.style.width = (pct(l.result.trimOut) - pct(l.result.trimIn)) + "%";
+        label.textContent = `${l.result.trimIn}–${l.result.trimOut} f · ${((l.result.trimOut - l.result.trimIn) / FPS).toFixed(1)}s`;
+      }
+      layout();
+      const frameAt = (clientX) => {
+        const r = bar.getBoundingClientRect();
+        return Math.max(0, Math.min(n, Math.round(((clientX - r.left) / r.width) * n)));
+      };
+      let drag = null;
+      const down = (which, h) => (e) => { drag = which; h.setPointerCapture(e.pointerId); e.preventDefault(); };
+      const move = (e) => {
+        if (!drag) return;
+        const f = frameAt(e.clientX);
+        if (drag === "in") l.result.trimIn = Math.min(f, l.result.trimOut - 1);
+        else l.result.trimOut = Math.max(f, l.result.trimIn + 1);
+        layout();
+        video.currentTime = Math.max(l.result.trimIn / FPS, Math.min(video.currentTime, l.result.trimOut / FPS));
+      };
+      hin.addEventListener("pointerdown", down("in", hin));
+      hout.addEventListener("pointerdown", down("out", hout));
+      hin.addEventListener("pointermove", move);
+      hout.addEventListener("pointermove", move);
+      const up = () => { drag = null; };
+      hin.addEventListener("pointerup", up); hout.addEventListener("pointerup", up);
+      return { el: bar, label, setPlayhead: (t) => { play.style.left = pct(t * FPS) + "%"; } };
+    }
+
+    // Sync playback across the comparison videos on a shared absolute-time clock,
+    // each constrained to its own [trimIn, trimOut] window. The video with the
+    // largest out-point is the master and loops the group; shorter windows hold at
+    // their out-frame until the restart. Trim both to the same length -> perfectly
+    // frame-aligned playback. A guard stops mirrored events from echoing forever.
+    function syncVideos(vids) {
+      const inT = (v) => v.layer.result.trimIn / FPS;
+      const outT = (v) => v.layer.result.trimOut / FPS;
+      const els = vids.map((v) => v.el); els.forEach((v) => { v.loop = false; });
+      let guard = false;
+      const run = (fn) => { if (!guard) { guard = true; try { fn(); } finally { guard = false; } } };
+      const master = () => vids.reduce((a, b) => (outT(b) > outT(a) ? b : a));
+      const align = (t) => {
+        for (const v of vids) {
+          const target = Math.max(inT(v), Math.min(t, outT(v)));
+          if (Math.abs(v.el.currentTime - target) > 0.12) v.el.currentTime = target;
+          v.bar.setPlayhead(v.el.currentTime);
+        }
+      };
+      vids.forEach((v) => {
+        v.el.addEventListener("play", () => run(() => els.forEach((e) => e.play().catch(() => { }))));
+        v.el.addEventListener("pause", () => { if (!v.el.ended) run(() => els.forEach((e) => { if (!e.ended) e.pause(); })); });
+        v.el.addEventListener("seeking", () => run(() => align(v.el.currentTime)));
+        v.el.addEventListener("timeupdate", () => {
+          v.bar.setPlayhead(v.el.currentTime);
+          const m = master();
+          if (v === m) run(() => align(m.el.currentTime >= outT(m) - 1e-3 ? 0 : m.el.currentTime));
+        });
+      });
+      run(() => align(0));
+      els.forEach((e) => e.play().catch(() => { }));
+    }
+
+    // Append every rolled-out layer to the dataset as its own episode.
+    async function save() {
+      syncActive();
+      const todo = layers.filter((l) => l.result && l.result.token);
+      if (!todo.length) return;
+      $("save").disabled = true;
+      $("saveStatus").textContent = "saving…";
+      try {
+        let last;
+        for (const l of todo) {
+          const r = await fetch("/api/save", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              token: l.result.token, out_dir: $("outDir").value, include_depth: $("incDepth").checked,
+            }),
+          });
+          if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+          last = await r.json();
+        }
+        $("saveStatus").innerHTML =
+          `<span class="ok">saved ${todo.length} episode(s) — ${last.n_episodes} total in ${last.n_shards} shard(s)</span>`;
+      } catch (err) {
+        $("saveStatus").innerHTML = `<span class="warn">✗ ${err.message}</span>`;
+      } finally {
+        $("save").disabled = false;
+      }
+    }
+
+    // Capture the board (without edit handles) and POST it to the server snapshot dir.
+    async function savePng() {
+      if (!maze) return;
+      $("savePng").disabled = true;
+      $("pngStatus").textContent = "saving…";
+      try {
+        draw(true);                          // clean render (no grab handles)
+        const png = canvas.toDataURL("image/png");
+        draw();                              // restore the interactive view
+        const r = await fetch("/api/save_png", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ png, out_dir: $("pngDir").value, seed: maze.seed }),
+        });
+        if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+        const d = await r.json();
+        $("pngStatus").innerHTML = `<span class="ok">saved → ${d.path}</span>`;
+      } catch (err) {
+        $("pngStatus").innerHTML = `<span class="warn">✗ ${err.message}</span>`;
+      } finally {
+        $("savePng").disabled = false;
+      }
+    }
+
+    // Fill the active layer with a procedural tour planned server-side (planning.tour).
+    async function procedural() {
+      if (!maze) return;
+      $("procedural").disabled = true;
+      setStatus('<span class="spin"></span>planning a procedural tour…');
+      try {
+        const nForward = parseInt($("procNForward").value) || null;
+        const r = await fetch("/api/procedural", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            seed: maze.seed, size: maze.size,
+            n_forward: nForward, method: $("procMethod").value,
+          }),
+        });
+        if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+        const d = await r.json();
+        // A procedural tour replaces the FORWARD leg, so any return leg anchored on its
+        // old end no longer starts anywhere real; drop it and go back to drawing forward.
+        setLeg("fwd");
+        path.length = 0;
+        for (const [x, y] of d.waypoints) path.push({ x, y });
+        // Roll this layer out to exactly n_forward frames (matches mmz-build-retrieval's forward leg).
+        layers[active].path = path; layers[active].bwd = [];
+        layers[active].result = null; layers[active].targetFrames = nForward;
+        selection = new Set(); editDrag = null;
+        renderVideos(); renderLayerBar(); updateButtons(); draw();
+        setStatus(`Loaded a procedural tour into ${layers[active].name} (${path.length} points, n_forward=${nForward}). Edit, jiggle, or Generate.`);
+      } catch (err) {
+        setStatus(`✗ ${err.message}`, "warn");
+      } finally {
+        $("procedural").disabled = false;
+      }
+    }
+
+    $("newMaze").onclick = () => newMaze(null);
+    $("clearPath").onclick = () => {
+      const wasBwd = leg === "bwd";
+      path.length = 0; layers[active][legKey()] = path; layers[active].result = null;
+      if (!wasBwd) {
+        // The return leg is anchored on the forward leg's end, so clearing the forward
+        // stroke leaves it starting nowhere. Drop it rather than silently re-anchoring.
+        layers[active].bwd = [];
+        layers[active].targetFrames = null;   // back to stop-at-end for a hand-drawn path
+        setLeg("fwd");
+      }
+      selection = new Set(); editDrag = null;
+      renderVideos(); renderLayerBar(); updateButtons(); draw();
+      setStatus(wasBwd ? "Cleared the backward leg." : "Cleared both legs of this trajectory.");
+    };
+    $("legToggle").onclick = () => setLeg(leg === "bwd" ? "fwd" : "bwd");
+    $("undo").onclick = () => {
+      path.pop(); selection = new Set(); editDrag = null;
+      renderLayerBar(); updateButtons(); draw();
+    };
+    $("coarsen").onclick = coarsen;
+    $("jiggle").onclick = jiggle;
+    $("procedural").onclick = procedural;
+    $("generate").onclick = generate;
+    $("save").onclick = save;
+    $("savePng").onclick = savePng;
+    $("modeDraw").onclick = () => setMode("draw");
+    $("modeEdit").onclick = () => setMode("edit");
+
+    // Cmd/Ctrl+C duplicates the active trajectory into a new layer -- but only when
+    // not typing in a field or copying selected text, so the native copy still works.
+    document.addEventListener("keydown", (e) => {
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "c") return;
+      const el = document.activeElement;
+      const typing = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+      const hasTextSel = window.getSelection && String(window.getSelection()).length > 0;
+      if (typing || hasTextSel || !maze) return;   // let the browser's native copy happen
+      e.preventDefault();
+      duplicateActiveLayer();
+    });
+
+    // Delete / Backspace removes the selected nodes in edit mode -- but never when
+    // typing in a field, so text inputs keep their normal backspace behaviour.
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Delete" && e.key !== "Backspace") return;
+      const el = document.activeElement;
+      const typing = el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.isContentEditable);
+      if (typing || mode !== "edit" || !selection.size || !maze) return;
+      e.preventDefault();
+      deleteSelected();
+    });
+    $("advance").oninput = (e) => ($("advanceV").textContent = (+e.target.value).toFixed(2));
+    $("turn").oninput = (e) => ($("turnV").textContent = (+e.target.value).toFixed(2));
+
+    // Prefill the Save fields from the server config (configs/ui.yaml), then draw.
+    async function loadConfig() {
+      try {
+        const c = await (await fetch("/api/config")).json();
+        $("outDir").value = c.out_dir;
+        $("incDepth").checked = c.include_depth;
+        $("outDir").title = `rolls over every ${c.shard_size} episodes into train-{NNNNNN}.tar`;
+        if (c.png_dir) $("pngDir").value = c.png_dir;
+        if (c.size) $("mazeSize").value = parseInt(c.size.split("x")[0]);
+        if (c.show_borders !== undefined) $("showBorders").checked = c.show_borders;
+        if (c.fps) FPS = c.fps;   // keep the scrubber in sync with write_video
+      } catch { /* keep the HTML defaults if the config call fails */ }
+    }
+
+    // Await the config: it seeds the size box, which newMaze() reads.
+    loadConfig().then(() => newMaze(null));
+  </script>
+</body>
+
+</html>

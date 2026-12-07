@@ -1,0 +1,8 @@
+# Higher-resolution egocentric render. RGB is nearly free at any size; the depth
+# raycast cost scales with pixel count, so expect the rollout to slow down.
+# Past 480px the MuJoCo offscreen buffer is grown automatically (see
+# env/maze_env.py:ensure_offscreen_framebuffer). Select with `render=hires`.
+defaults:
+  - default
+
+resolution: 256

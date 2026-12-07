@@ -1,0 +1,40 @@
+# Elevated-view episode inspector: uv run mmz-orbit-ui dataset=<shard dir>
+# Renders built episodes from a free camera orbiting above the maze, for debugging a
+# trajectory and for paper figures. Separate process from mmz-ui (see ui/orbit_app.py).
+defaults:
+  - render: default
+  - _self_
+
+host: 127.0.0.1
+port: 8001            # not 8000: mmz-ui owns that, and this is its own process
+
+dataset: ""           # shard dir to open; can also be set from the UI
+
+# view_px is the one resolution every interactive frame is rendered at.
+view_px: 640
+# figure_px is only for Save PNG.
+figure_px: 1024
+# max_px caps both and sizes the MuJoCo offscreen buffer, applied once before any env compiles
+max_px: 1024
+jpeg_quality: 85      # interactive frames are JPEG; Save PNG is always lossless
+
+path_budget: 600      # max trajectory markers; a longer path is strided down to this
+list_limit: 200       # episodes indexed for the picker
+
+# Trajectory stroke of the top-down SVG figure, in cell units (the cell is 24 px, so 0.12
+# is a ~3 px line).
+topdown_line_width: 0.12
+
+job_name: orbit/${now:%y%m%d_%H%M%S}
+out_dir: outputs/${job_name}   # where Save PNG writes
+
+render:
+  show_borders: false
+  resolution: 64
+
+hydra:
+  run:
+    dir: ${out_dir}
+  output_subdir: null
+  job:
+    chdir: false

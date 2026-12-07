@@ -1,0 +1,51 @@
+# Rendering specifics: how a frame is produced, from the camera to the MP4.
+# Selected as a config group: `render=default` (or noborder / hires).
+#
+# Defaults mirror memorymaze_datagen/config.py:RenderConfig, which is the source
+# of truth -- this file exists so a run can override any of it from the CLI.
+
+resolution: 64         # egocentric camera side in px (square); drives RGB + depth together
+
+# memory_maze paints the current target's colour as a ring on every RGB frame
+# (its "which target now" task signal). This rollout ignores the task, so the
+# ring is pure occlusion -- false gives a clean egocentric view, and also stops
+# depth blanking the matching ring, keeping the outer pixels of real geometry.
+show_borders: true
+
+# Render the goal spheres. Off (the default) buries them below the floor, which
+# also skips their contact checks (much faster). Turn on only to inspect them.
+show_targets: false
+
+# The true Memory Maze MuJoCo camera, read off jumping_ball_with_head.xml.
+# render/camera.py derives every one of these; change them only to re-render a
+# dataset that was generated with a different mount.
+camera:
+  fov_vertical_deg: 80.0
+  eye_height: 0.45       # head_body 0.6 + pos[2] 0.3 = 0.9 world / 2.0 cells
+  wall_height: 0.75
+  pitch_deg: 5.71        # fixed downward mount tilt, atan(0.1)
+  # 0.0 to match the released dataset (the true mount is 0.075).
+  forward_offset: 0.0
+
+# Ground-truth z-depth raycast (render/depth.py), in cells, inf = sky.
+depth:
+  # Exact grid traversal (render/grid_dda.py); false uses the fixed-step marcher.
+  exact: true
+  max_depth: 30.0
+  march_step: 0.04    # only used when exact: false
+  # null derives the blanked ring from resolution + show_borders, which is what
+  # the rollouts want. Set an int only to re-mask frames rendered elsewhere.
+  border_px: null
+  device: null           # null = cuda if available else cpu
+
+# Per-pixel "was this surface already seen on the forward leg?" mask
+# (render/visibility.py), for scoring the turn/reverse legs only where the agent has
+# something to retrieve. Off by default: only there-and-back episodes give it meaning.
+visibility:
+  enabled: false
+  chunk_elems: 4000000   # reference (frame, point) pairs per chunk; bounds memory
+  device: null           # null = follow depth.device
+
+video:
+  fps: 20
+  depth_vis_max: 8.0     # depth colorization far-clip (cells), for a stable scale

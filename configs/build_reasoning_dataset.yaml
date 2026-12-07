@@ -1,0 +1,44 @@
+# Reasoning-dataset builder entrypoint:
+# python -m memorymaze_datagen.cli.build_reasoning_dataset
+# Example: python -m memorymaze_datagen.cli.build_reasoning_dataset trajectory.n_forward=101 trajectory.n_return=301
+defaults:
+  - trajectory: reasoning
+  - render: default
+  - _self_
+
+include_depth: true      # store the depth raycast for each leg
+
+# On-disk schema, identical to the retrieval sets. legs: every per-frame array split
+# into fwd|turn|bwd members, in train-%06d.tar -- here fwd is the prefix, bwd the
+# continuation and turn is empty, so every retrieval reader loads these unchanged.
+# flat: one unsliced per-episode block in shard-%06d.tar under r%06d keys; the leg
+# counts stay in the json either way.
+layout: legs
+
+n_samples: 10
+samples_per_shard: 32    # episodes per train-%06d.tar shard
+base_seed: 1000          # episode i uses seed base_seed + i
+
+# Parallel, resumable local generation (remote=null; writes to local_dir on a shared
+# filesystem). Each shard is built independently and named deterministically, so any
+# worker can build any shard and a killed run resumes by re-running the same command --
+# shards already on disk are skipped. Determinism is per sample: episode i always uses
+# seed base_seed+i, no matter which worker builds it. Parallel mode requires remote=null.
+jobs: 1            # worker processes in the in-process pool (set to the CPU count, e.g. 64)
+num_workers: 1     # total workers across a SLURM array; worker owns shards where s % num_workers == worker_id
+worker_id: 0       # this worker's index in [0, num_workers); worker 0 also writes dataset.json
+overwrite: false   # rebuild shards even if their .tar already exists
+verify: false      # on resume, re-open each present shard and check its sample count before skipping
+
+# gzip each shard. Lossless: ~4x smaller on disk, ~4x the CPU on read.
+compress: false
+
+local_dir: outputs/data/reasoning   # local dataset dir (used when remote is null)
+remote: null                 # SSH host to stream shards to
+remote_dir: null             # dataset dir on the remote host
+
+hydra:
+  run:
+    dir: ${local_dir}   # shards + dataset.json + hydra log all land here
+  job:
+    chdir: false        # keep cwd at the project root so local_dir resolves there

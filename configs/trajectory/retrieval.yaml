@@ -1,0 +1,14 @@
+# "Retrieval" trajectory preset: shorter, more direct out-and-back journeys.
+# Inherits `base` and overrides a few knobs -- tune these for your use case.
+defaults:
+  - base
+
+n_forward: 101
+n_turn: 21
+n_return: 101
+
+# Explore the maze rather than tour the goal spheres, which render.show_targets
+# buries anyway.
+tour_policy: coverage
+tour_temperature: 0.5  # ~0 = always the nearest unvisited cell: the tightest sweep
+tour_detour_prob: 0.0  # random hops only break up the sweep

@@ -1,0 +1,21 @@
+# Target sampling for the NVS pair's tgt leg: per frame, sample a genuinely novel
+# target view that is still wall-feasible and synthesizable (its visible footprint
+# overlaps a recent context frame). Harder than the jiggle method. See
+# planning.nvs_target. Select with `nvs_method=hard`.
+method: hard
+
+overlap_thresh: 0.35   # min Jaccard overlap of the target's view with a history frame
+hist_window: 40        # how many recent context frames count as "history"
+radius: 2.0            # max target displacement from the context position (cells)
+clearance: 0.3         # wall margin the target camera must keep (cells)
+continuity: 0.3        # soft penalty on target motion between frames (0 = independent)
+# The target is sampled (not argmax'd): one difficulty is drawn per pair from
+# [difficulty_low, difficulty_high] and scales the search budget (radius + off-heading
+# yaw), so pairs span a wide difficulty spread and each frame samples near that level.
+difficulty_low: 0.1    # 0 = target ~ context (easy), 1 = full budget (hardest)
+difficulty_high: 0.5
+sample_temperature: 0.4   # softmax over pose distance; low = hardest within budget
+fov_deg: 90.0          # camera FOV for the visibility footprint
+max_range: 8.0         # raycast reach (cells)
+n_pos: 28              # candidate positions searched per frame
+n_yaw: 8               # candidate headings per feasible position

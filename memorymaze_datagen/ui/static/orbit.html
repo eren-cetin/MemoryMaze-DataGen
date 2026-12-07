@@ -1,0 +1,871 @@
+<meta charset="utf-8" />
+<title>Memory Maze Orbit Viewer</title>
+<style>
+  :root {
+    --bg: #11141a;
+    --panel: #171b23;
+    --line: #262c38;
+    --ink: #e6e9ef;
+    --muted: #8b95a7;
+    --accent: #4da3ff;
+    --ok: #46d19a;
+    --warn: #ff6b6b;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 13px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    display: grid;
+    grid-template-columns: 290px 1fr;
+    height: 100vh;
+  }
+
+  aside {
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    padding: 14px;
+    overflow-y: auto;
+  }
+
+  h1 {
+    font-size: 14px;
+    margin: 0 0 12px;
+    letter-spacing: .02em;
+  }
+
+  h2 {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: var(--muted);
+    margin: 18px 0 8px;
+    font-weight: 600;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 7px;
+  }
+
+  .row label {
+    flex: 0 0 78px;
+    color: var(--muted);
+  }
+
+  .row output {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+
+  input[type=range] {
+    flex: 1;
+    accent-color: var(--accent);
+    min-width: 0;
+  }
+
+  input[type=number],
+  select {
+    background: #0d1016;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    padding: 4px 6px;
+    width: 100%;
+  }
+
+  button {
+    background: #202634;
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 7px 10px;
+    cursor: pointer;
+    width: 100%;
+    margin-bottom: 6px;
+  }
+
+  button:hover {
+    border-color: var(--accent);
+  }
+
+  button:disabled {
+    opacity: .5;
+    cursor: default;
+  }
+
+  main {
+    position: relative;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    padding: 16px;
+  }
+
+  #view {
+    /* Fixed display box with a fixed aspect: the element must NOT resize when a frame
+       arrives, or every camera move makes the whole picture jump. Renders are square. */
+    width: min(100%, calc(100vh - 32px));
+    aspect-ratio: 1 / 1;
+    object-fit: contain;
+    border-radius: 8px;
+    cursor: grab;
+    background: #0d1016;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+
+  #view.dragging {
+    cursor: grabbing;
+  }
+
+  #hud {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    background: rgba(13, 16, 22, .9);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    font-size: 11px;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, .45);
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 2px 14px;
+    pointer-events: none;
+    /* never eat a drag meant for the image underneath */
+  }
+
+  #hud b {
+    color: var(--ink);
+    font-weight: 500;
+    text-align: right;
+  }
+
+  #hud .sep {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--line);
+    margin: 4px 0 2px;
+  }
+
+  #povBox {
+    position: absolute;
+    right: 20px;
+    bottom: 20px;
+    display: none;
+    background: rgba(13, 16, 22, .9);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px;
+  }
+
+  #povBox.on {
+    display: block;
+  }
+
+  #pov {
+    display: block;
+    width: 256px;
+    height: 256px;
+    border-radius: 4px;
+    background: #0d1016;
+  }
+
+  #povBox figcaption {
+    color: var(--muted);
+    font-size: 11px;
+    margin-top: 6px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #status {
+    margin-top: 10px;
+    min-height: 18px;
+    font-size: 12px;
+  }
+
+  .ok {
+    color: var(--ok);
+  }
+
+  .warn {
+    color: var(--warn);
+  }
+
+  .hint {
+    color: var(--muted);
+    font-size: 11px;
+    margin-top: 10px;
+  }
+
+  .chk {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 6px;
+    color: var(--muted);
+  }
+
+  /* The slider and its leg-boundary ticks share a box so the ticks line up with it. */
+  .track { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
+  .track input[type=range] { width: 100%; }
+  #legTicks { position: absolute; left: 0; right: 0; top: 0; bottom: 0; pointer-events: none; }
+  #legTicks i { position: absolute; top: 2px; bottom: 2px; width: 2px; border-radius: 1px; }
+  .frameset {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: auto;
+    flex: 0 0 auto;
+  }
+
+  .frameset input[type=number] {
+    width: 46px;
+    padding: 2px 4px;
+    text-align: right;
+  }
+
+  .frameset span {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+  }
+
+  #cameraChips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 2px 0 8px;
+  }
+
+  #cameraChips:empty::before {
+    content: "no cameras pinned";
+    color: var(--muted);
+    font-size: 11px;
+    font-style: italic;
+  }
+
+  .cam {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 6px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #0d1016;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cam .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+  }
+
+  .cam .go {
+    cursor: pointer;
+    color: var(--ink);
+  }
+
+  .cam .rm {
+    cursor: pointer;
+    color: var(--muted);
+  }
+
+  .cam .rm:hover {
+    color: var(--warn);
+  }
+</style>
+
+<aside>
+  <h1>Orbit Viewer</h1>
+
+  <h2>Episode</h2>
+  <div class="row"><input type="text" id="datasetPath" placeholder="shard directory" /></div>
+  <button id="loadDataset">📂 Load dataset</button>
+  <select id="episode"></select>
+  <div class="hint" id="epinfo"></div>
+
+  <button id="randomView">🎲 Random viewpoint</button>
+  <button id="resetView">↺ Reset to default</button>
+
+  <h2>Visualization</h2>
+  <div class="row">
+    <label>Frame</label>
+    <span class="track"><input type="range" id="frame" min="0" max="0" step="1" value="0" />
+      <span id="legTicks"></span></span>
+    <span class="frameset">
+      <input type="number" id="frameNum" min="0" step="1" value="0" />
+      <span id="frameMax">/0</span>
+    </span>
+  </div>
+  <div class="row"><label>Leg</label><output id="legOut">-</output></div>
+  <div class="row">
+    <label>Subsample trajectory balls</label>
+    <input type="range" id="pathStride" min="1" max="25" step="1" value="1" />
+    <output id="pathStrideOut"></output>
+  </div>
+  <button id="addCamera">＋ Pin camera at this frame</button>
+  <div id="cameraChips"></div>
+  <label class="chk"><input type="checkbox" id="showAgent" checked /> Show current camera</label>
+  <label class="chk"><input type="checkbox" id="showPath" /> Show trajectory</label>
+  <label class="chk"><input type="checkbox" id="showLine" checked /> Show trajectory line</label>
+  <label class="chk"><input type="checkbox" id="showWalker" checked /> Show walker body</label>
+  <button id="povToggle">👁 Agent view at this frame</button>
+  <button id="moveToFrame">🎯 Move view to this frame</button>
+  <button id="exportCameras" disabled
+    title="Render each pinned camera's own view, framed in that camera's colour, as one editable SVG each plus a cameras.json index.">🎞 Export pinned camera views</button>
+
+  <h2>Output</h2>
+  <div class="row"><label>View px</label><input type="number" id="viewPx" min="64" step="64" /></div>
+  <div class="row"><label>Figure px</label><input type="number" id="figurePx" min="64" step="64" /></div>
+  <button id="save">💾 Save PNG</button>
+  <button id="saveTopdown">🗺 Save topdown figure</button>
+  <div id="status"></div>
+  <div class="hint">Drag to orbit · scroll to zoom<br /><b>W A S D</b> pan · <b>Q E</b> down/up<br /><b>← → ↑ ↓</b> turn
+    in place</div>
+</aside>
+
+<main>
+  <img id="view" alt="elevated view of the maze" />
+  <div id="hud">
+    <span>azimuth</span><b id="hudAz">–</b>
+    <span>elevation</span><b id="hudEl">–</b>
+    <span>distance</span><b id="hudDist">–</b>
+    <span>look at</span><b id="hudLookat">–</b>
+    <div class="sep"></div>
+    <span>render</span><b id="hudRender">–</b>
+  </div>
+  <figure id="povBox">
+    <img id="pov" alt="the agent's own view at the selected frame" />
+    <figcaption id="povCap"></figcaption>
+  </figure>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  let CFG = {}, token = null, view = null, nFrames = 0, defaultView = null;
+  // [{name, start, stop}] on the flat frame axis, from the server.
+  let legs = [];
+
+  // ---- render loop -------------------------------------------------------
+  // One request in flight at a time, latest-wins: a drag writes the desired view and
+  // marks it dirty, and the next request goes out only when the previous reply lands.
+  // That self-throttles to the true round trip instead of queueing stale frames.
+  let inFlight = false, dirty = false, lastUrl = null;
+
+  // Every interactive frame renders at the SAME resolution and quality. Dropping to a
+  // preview tier while the camera moves would swim visibly on each gesture, and it buys
+  // little: with the env cached a render is ~10 ms, and the in-flight guard below is
+  // what actually keeps a drag from queueing up work.
+  function requestRender() {
+    dirty = true;
+    pump();
+  }
+
+  async function pump() {
+    if (inFlight || !dirty || !token) return;
+    inFlight = true; dirty = false;
+    const px = +$("viewPx").value || CFG.view_px;
+    const t0 = performance.now();
+    try {
+      const r = await fetch("/api/render", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token, view, px,
+          frame: +$("frame").value,
+          show_path: $("showPath").checked,
+          show_line: $("showLine").checked,
+          show_agent: $("showAgent").checked,
+          show_walker: $("showWalker").checked,
+          path_stride: +$("pathStride").value,
+          cameras,
+          quality: CFG.jpeg_quality,
+        }),
+      });
+      if (!r.ok) throw new Error(((await r.json()).detail) || r.statusText);
+      const url = URL.createObjectURL(await r.blob());
+      $("view").src = url;
+      // Revoke only after the swap, and only the previous one, or the browser drops
+      // the image mid-decode and the frame flashes blank.
+      if (lastUrl) URL.revokeObjectURL(lastUrl);
+      lastUrl = url;
+      $("hudRender").textContent = `${px}px · ${Math.round(performance.now() - t0)} ms`;
+    } catch (err) {
+      $("status").innerHTML = `<span class="warn">✗ ${err.message}</span>`;
+    } finally {
+      inFlight = false;
+      if (dirty) pump();
+    }
+  }
+
+  // ---- camera state ------------------------------------------------------
+  function syncInputs() {
+    $("hudAz").textContent = `${view.azimuth.toFixed(0)}°`;
+    $("hudEl").textContent = `${view.elevation.toFixed(0)}°`;
+    $("hudDist").textContent = view.distance.toFixed(1);
+    $("hudLookat").textContent = view.lookat.map((v) => v.toFixed(1)).join(", ");
+  }
+
+  // The lookat is an array, so a shallow {...view} would alias it and panning would
+  // quietly rewrite the default we reset back to.
+  const cloneView = (v) => ({ ...v, lookat: [...v.lookat] });
+
+  function setView(v) {
+    view = v;
+    syncInputs();
+    requestRender();
+  }
+
+  // ---- drag to orbit -----------------------------------------------------
+  let drag = null;
+  $("view").addEventListener("pointerdown", (e) => {
+    if (!token) return;
+    drag = { x: e.clientX, y: e.clientY, az: view.azimuth, el: view.elevation };
+    $("view").classList.add("dragging");
+    $("view").setPointerCapture(e.pointerId);
+  });
+  $("view").addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    view.azimuth = (((drag.az + (e.clientX - drag.x) * 0.4) % 360) + 360) % 360;
+    view.elevation = Math.min(-5, Math.max(-89, drag.el + (e.clientY - drag.y) * 0.3));
+    syncInputs();
+    requestRender();
+  });
+  const endDrag = (e) => {
+    if (!drag) return;
+    drag = null;
+    $("view").classList.remove("dragging");
+    if (e && e.pointerId !== undefined) $("view").releasePointerCapture?.(e.pointerId);
+  };
+  $("view").addEventListener("pointerup", endDrag);
+  $("view").addEventListener("pointercancel", endDrag);
+
+  $("view").addEventListener("wheel", (e) => {
+    if (!token) return;
+    e.preventDefault();
+    view.distance = Math.min(400, Math.max(4, view.distance * (e.deltaY > 0 ? 1.08 : 0.926)));
+    syncInputs();
+    requestRender();
+  }, { passive: false });
+
+  // Which leg a flat frame index falls in.
+  const legAt = (f) => (legs.find((l) => f >= l.start && f < l.stop) || {}).name || "";
+
+  // Ticks at the leg boundaries, so the split is visible on the one slider rather than
+  // hidden behind a mode. Positioned as a percentage of the frame axis.
+  function drawLegTicks() {
+    const host = $("legTicks");
+    host.innerHTML = "";
+    if (nFrames < 2) return;
+    for (const l of legs.slice(1)) {          // skip the start of the first leg
+      const i = document.createElement("i");
+      i.style.left = `calc(${(100 * l.start) / (nFrames - 1)}% - 1px)`;
+      i.style.background = (CFG.leg_colors || {})[l.name] || "#8b95a7";
+      i.title = `${l.name} starts at ${l.start}`;
+      host.appendChild(i);
+    }
+  }
+
+  // The slider and the number box are two views of one value; keep them in step.
+  function showFrame(f) {
+    const v = Math.max(0, Math.min(nFrames - 1, Math.round(+f) || 0));
+    $("frame").value = String(v);
+    $("frameNum").value = String(v);
+    const name = legAt(v);
+    $("legOut").textContent = name ? `${name} ${v}` : "-";
+    $("legOut").style.color = (CFG.leg_colors || {})[name] || "var(--ink)";
+    return v;
+  }
+
+  // Jumping to a frame outright (typed, or clicked on a chip) rather than scrubbing.
+  function goToFrame(f) {
+    showFrame(f);
+    requestRender();
+    refreshPov();
+  }
+
+  $("frame").addEventListener("input", () => { showFrame($("frame").value); requestRender(); });
+  $("frame").addEventListener("change", refreshPov);
+  // `change` rather than `input`: typing "1" on the way to "128" should not send three
+  // renders, and it fires on both Enter and blur.
+  $("frameNum").addEventListener("change", () => goToFrame($("frameNum").value));
+
+  // Frames pinned as cameras. Order is meaningful: it picks each one's colour, and the
+  // server colours the frusta from the same ordering.
+  let cameras = [];
+
+  function drawChips() {
+    $("cameraChips").innerHTML = "";
+    $("exportCameras").disabled = !cameras.length;
+    cameras.forEach((f, i) => {
+      const chip = document.createElement("span");
+      chip.className = "cam";
+      const dot = document.createElement("span");
+      dot.className = "dot";
+      dot.style.background = CFG.camera_colors[i % CFG.camera_colors.length];
+      const go = document.createElement("span");
+      go.className = "go";
+      const nm = legAt(f);
+      go.textContent = nm ? `${nm} ${f}` : `f${f}`;
+      go.title = "jump the frame slider here";
+      go.onclick = () => goToFrame(f);
+      const rm = document.createElement("span");
+      rm.className = "rm";
+      rm.textContent = "×";
+      rm.title = "unpin";
+      rm.onclick = () => { cameras.splice(i, 1); drawChips(); requestRender(); };
+      chip.append(dot, go, rm);
+      $("cameraChips").appendChild(chip);
+    });
+  }
+
+  $("addCamera").addEventListener("click", () => {
+    if (!token) return;
+    const f = +$("frame").value;
+    if (cameras.includes(f)) return;   // pinning the same frame twice buys nothing
+    cameras.push(f);
+    drawChips();
+    requestRender();
+  });
+
+  function syncStride() {
+    const k = +$("pathStride").value;
+    const n = Math.ceil(nFrames / k);
+    $("pathStrideOut").textContent = k === 1 ? `every · ${n}` : `1/${k} · ${n}`;
+  }
+  $("pathStride").addEventListener("input", () => { syncStride(); requestRender(); });
+  for (const id of ["showAgent", "showPath", "showLine", "showWalker"]) {
+    $(id).addEventListener("change", requestRender);
+  }
+
+  // ---- keyboard: WASD pans the lookat, arrows orbit -----------------------
+  // Pan is camera-relative, so W always goes "into" the screen whatever the azimuth.
+  // Verified against MuJoCo: the camera's forward is (cos az, sin az), so screen-right
+  // is forward x up = (sin az, -cos az).
+  const PAN_KEYS = { w: [1, 0], s: [-1, 0], a: [0, -1], d: [0, 1] };  // [forward, right]
+  const DEG = Math.PI / 180;
+
+  // Translation step for WASD and Q/E, scaled by zoom so it feels the same close up and
+  // far out. Deliberately fine -- a coarse step jumps more than a corridor's width when
+  // the whole maze is in frame, and key auto-repeat covers long moves anyway.
+  const moveStep = () => view.distance * 0.015;
+
+  // Verified against MuJoCo: cam_pos = lookat - distance * forward, with
+  // forward = (cos el cos az, cos el sin az, sin el).
+  const forwardVec = (azDeg, elDeg) => {
+    const a = azDeg * DEG, e = elDeg * DEG;
+    return [Math.cos(e) * Math.cos(a), Math.cos(e) * Math.sin(a), Math.sin(e)];
+  };
+
+  // Arrows turn the camera IN PLACE. MuJoCo's free camera is parametrised around the
+  // lookat, so naively changing the angles swings the camera along an arc of radius
+  // `distance` -- a huge sweep when the whole maze is in frame. Instead we hold the
+  // camera position fixed and move the lookat to the new view direction, which reads as
+  // turning your head. (Dragging still orbits: that is the natural mouse metaphor.)
+  function turnInPlace(dAz, dEl) {
+    const f0 = forwardVec(view.azimuth, view.elevation);
+    const cam = [
+      view.lookat[0] - view.distance * f0[0],
+      view.lookat[1] - view.distance * f0[1],
+      view.lookat[2] - view.distance * f0[2],
+    ];
+    const az = (((view.azimuth + dAz) % 360) + 360) % 360;
+    const el = Math.min(-5, Math.max(-89, view.elevation + dEl));
+    const f1 = forwardVec(az, el);
+    view.azimuth = az;
+    view.elevation = el;
+    view.lookat = [
+      cam[0] + view.distance * f1[0],
+      cam[1] + view.distance * f1[1],
+      cam[2] + view.distance * f1[2],
+    ];
+  }
+
+  window.addEventListener("keydown", (e) => {
+    if (!token || e.metaKey || e.ctrlKey || e.altKey) return;
+    // Never steal keys from the number box or the episode picker.
+    const el = document.activeElement;
+    if (el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return;
+
+    const k = e.key.toLowerCase();
+    if (k in PAN_KEYS) {
+      const [fwd, right] = PAN_KEYS[k];
+      const a = (view.azimuth * DEG);
+      view.lookat[0] += moveStep() * (fwd * Math.cos(a) + right * Math.sin(a));
+      view.lookat[1] += moveStep() * (fwd * Math.sin(a) - right * Math.cos(a));
+    } else if (k === "q" || k === "e") {
+      // Raise/lower the whole rig: the camera sits at lookat - distance * forward, so
+      // shifting the lookat in z moves the camera by the same amount without touching
+      // the view direction. Clamped so the camera cannot sink under the floor, which
+      // just renders black and looks like a bug.
+      const dz = (k === "e" ? 1 : -1) * moveStep();
+      const minZ = 0.5 + view.distance * Math.sin(view.elevation * DEG);
+      view.lookat[2] = Math.max(minZ, view.lookat[2] + dz);
+    } else if (e.key === "ArrowLeft") {
+      // Measured against MuJoCo: raising the azimuth swings the view to the LEFT (scene
+      // content slides right). So looking left is +, not -- the intuitive sign is wrong.
+      turnInPlace(3, 0);
+    } else if (e.key === "ArrowRight") {
+      turnInPlace(-3, 0);
+    } else if (e.key === "ArrowUp") {
+      turnInPlace(0, 2);      // pitch the view up, toward the horizon
+    } else if (e.key === "ArrowDown") {
+      turnInPlace(0, -2);     // pitch it down, toward the floor
+    } else {
+      return;
+    }
+
+    e.preventDefault();       // arrows would otherwise scroll the panel
+    syncInputs();
+    requestRender();          // key-repeat self-throttles via the in-flight guard
+  });
+
+  // ---- the agent's own view at the picked frame ---------------------------
+  // Its own tiny request, kept off the orbit render loop so scrubbing never blocks a
+  // camera move. Refreshes only while the panel is open.
+  const POV_PX = 256;
+  let povUrl = null, povBusy = false;
+
+  async function refreshPov() {
+    if (!$("povBox").classList.contains("on") || !token || povBusy) return;
+    povBusy = true;
+    try {
+      const frame = +$("frame").value;
+      const r = await fetch("/api/frame_view", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, frame, px: POV_PX }),
+      });
+      if (!r.ok) throw new Error(((await r.json()).detail) || r.statusText);
+      const url = URL.createObjectURL(await r.blob());
+      $("pov").src = url;
+      if (povUrl) URL.revokeObjectURL(povUrl);
+      povUrl = url;
+      $("povCap").textContent = `agent view · frame ${frame}`;
+    } catch (err) {
+      $("status").innerHTML = `<span class="warn">✗ ${err.message}</span>`;
+    } finally {
+      povBusy = false;
+    }
+  }
+
+  // Put the main camera exactly where the agent's own camera is at this frame -- same
+  // eye height, same fixed downtilt, same 80 deg lens -- so the big view shows what the
+  // agent-view panel shows. The server computes it from render.camera's constants.
+  $("moveToFrame").addEventListener("click", async () => {
+    if (!token) return;
+    const r = await fetch("/api/view/frame", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, frame: +$("frame").value }),
+    });
+    const d = await r.json();
+    if (!r.ok) { $("status").innerHTML = `<span class="warn">✗ ${d.detail}</span>`; return; }
+    setView(cloneView(d.view));
+    $("status").innerHTML = `<span class="ok">view moved to the agent at frame ${d.frame}</span>`;
+  });
+
+  $("povToggle").addEventListener("click", () => {
+    $("povBox").classList.toggle("on");
+    refreshPov();
+  });
+
+  $("randomView").addEventListener("click", async () => {
+    const r = await fetch("/api/view/random", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ index: +$("episode").value }),
+    });
+    if (r.ok) setView((await r.json()).view);
+  });
+  $("resetView").addEventListener("click", () => setView(cloneView(defaultView)));
+
+  $("save").addEventListener("click", async () => {
+    $("save").disabled = true;
+    $("status").textContent = "rendering…";
+    try {
+      const r = await fetch("/api/save_png", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token, view, px: +$("figurePx").value,
+          frame: +$("frame").value,
+          show_path: $("showPath").checked,
+          show_line: $("showLine").checked,
+          show_agent: $("showAgent").checked,
+          show_walker: $("showWalker").checked,
+          path_stride: +$("pathStride").value,
+          cameras,
+        }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || r.statusText);
+      $("status").innerHTML = `<span class="ok">saved ${d.px}px → ${d.path}</span>`;
+    } catch (err) {
+      $("status").innerHTML = `<span class="warn">✗ ${err.message}</span>`;
+    } finally {
+      $("save").disabled = false;
+    }
+  });
+
+  // One SVG per pinned camera, framed in that camera's own colour, plus a json index.
+  // Rendered at the figure size rather than the view size: these are the stills that end
+  // up in a paper, and the views are re-rendered so they are not capped at the dataset's
+  // own 64 px.
+  $("exportCameras").addEventListener("click", async () => {
+    if (!token || !cameras.length) return;
+    $("exportCameras").disabled = true;
+    $("status").textContent = `rendering ${cameras.length} camera view(s)…`;
+    try {
+      const r = await fetch("/api/save_cameras", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token, cameras, px: +$("figurePx").value }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || r.statusText);
+      $("status").innerHTML =
+        `<span class="ok">wrote ${d.n} view(s) + cameras.json → ${d.dir}</span>`;
+    } catch (err) {
+      $("status").innerHTML = `<span class="warn">✗ ${err.message}</span>`;
+    } finally {
+      $("exportCameras").disabled = !cameras.length;
+    }
+  });
+
+  // The server has no SVG rasteriser (no cairo, no headless browser), but this browser
+  // is one: fetch the figure as markup, paint it into a canvas, and post the PNG back.
+  // A blob URL is same-origin, so the canvas stays untainted and toDataURL works.
+  function rasterize(svg, targetPx) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+      const img = new Image();
+      img.onload = () => {
+        // Scale off the width so the figure keeps the aspect its own legend band sets.
+        const scale = Math.max(1, targetPx / img.width);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL("image/png"));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("could not draw the SVG")); };
+      img.src = url;
+    });
+  }
+
+  // The SVG is written server-side first, so the figure is on disk whatever happens
+  // next; the PNG beside it is a convenience and is allowed to fail on its own.
+  $("saveTopdown").addEventListener("click", async () => {
+    if (!token) return;
+    $("saveTopdown").disabled = true;
+    $("status").textContent = "drawing top-down…";
+    try {
+      const r = await fetch("/api/save_topdown", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.detail || r.statusText);
+      $("status").innerHTML = `<span class="ok">saved ${d.path}</span>`;
+
+      try {
+        const png = await rasterize(d.svg, +$("figurePx").value);
+        const w = await fetch("/api/save_topdown_png", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token, png, stem: d.stem }),
+        });
+        const p = await w.json();
+        if (w.ok) $("status").innerHTML = `<span class="ok">saved ${d.path} + .png</span>`;
+      } catch {
+        $("status").innerHTML =
+          `<span class="ok">saved ${d.path}</span> <span class="warn">(no png)</span>`;
+      }
+    } catch (err) {
+      $("status").innerHTML = `<span class="warn">✗ ${err.message}</span>`;
+    } finally {
+      $("saveTopdown").disabled = false;
+    }
+  });
+
+  // ---- episode selection -------------------------------------------------
+  async function selectEpisode(index) {
+    $("status").textContent = "building maze…";
+    const r = await fetch("/api/episode", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ index }),
+    });
+    const d = await r.json();
+    if (!r.ok) { $("status").innerHTML = `<span class="warn">✗ ${d.detail}</span>`; return; }
+
+    token = d.token; nFrames = d.n_frames; defaultView = d.view;
+    legs = d.legs || [];
+    $("frame").max = String(nFrames - 1);
+    $("frameNum").max = String(nFrames - 1);
+    $("frameMax").textContent = `/${nFrames - 1}`;
+    drawLegTicks();
+    showFrame(0);
+    cameras = [];   // frame indices are episode-specific
+    drawChips();
+    syncStride();
+    $("epinfo").textContent =
+      `${d.size}x${d.size} · seed ${d.seed} · ${nFrames} frames · via ${d.source}`
+      + (legs.length > 1 ? ` · ${legs.map((l) => `${l.name} ${l.stop - l.start}`).join(" + ")}` : "");
+    $("status").innerHTML = `<span class="ok">ready</span>`;
+    setView(cloneView(d.view));
+    refreshPov();
+  }
+
+  function fillEpisodes(eps) {
+    $("episode").innerHTML = eps
+      .map((e, i) => `<option value="${i}">${e.key} (${e.n_frames}f)</option>`).join("");
+    return eps;
+  }
+
+  // Switching dataset invalidates every token and the cached env, which the server
+  // drops for us; the page just has to forget the episode it was showing.
+  async function loadDataset(path) {
+    $("status").textContent = "loading dataset…";
+    const r = await fetch("/api/dataset", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ dataset: path }),
+    });
+    const d = await r.json();
+    if (!r.ok) { $("status").innerHTML = `<span class="warn">✗ ${d.detail}</span>`; return; }
+
+    token = null; legs = []; cameras = []; drawChips();
+    $("datasetPath").value = d.dataset;
+    fillEpisodes(d.episodes);
+    $("status").innerHTML = `<span class="ok">${d.n} episode(s)</span>`;
+    if (d.episodes.length) await selectEpisode(0);
+  }
+
+  $("loadDataset").addEventListener("click", () => loadDataset($("datasetPath").value.trim()));
+  // Enter in the path box loads it, so the button is optional.
+  $("datasetPath").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") loadDataset($("datasetPath").value.trim());
+  });
+
+  (async function init() {
+    CFG = await (await fetch("/api/config")).json();
+    $("figurePx").value = CFG.figure_px;
+    $("figurePx").max = CFG.max_px;
+    $("viewPx").value = CFG.view_px;
+    $("viewPx").max = CFG.max_px;
+    $("viewPx").addEventListener("change", requestRender);
+    $("datasetPath").value = CFG.dataset || "";
+    const eps = fillEpisodes((await (await fetch("/api/episodes")).json()).episodes);
+    $("episode").addEventListener("change", () => selectEpisode(+$("episode").value));
+    if (eps.length) await selectEpisode(0);
+  })();
+</script>
